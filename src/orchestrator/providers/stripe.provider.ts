@@ -78,7 +78,13 @@ export class StripeProvider {
         `Stripe: conta ${accountId} sem secret_key utilizável (não cadastrada ou falha ao decifrar)`,
       );
     }
-    if (!cfg.publishable_key) {
+    const directMbway = process.env.XPAY_DB_SCHEMA === 'xpay_sandbox'
+      && cfg.xpay_mbway_direct === true && ctx.method === 'mbway';
+    const mbwayPhone = ctx.paymentData?.phone ?? ctx.payment_data?.phone ?? ctx.customer?.phone;
+    if (directMbway && !/^\+3519\d{8}$/.test(String(mbwayPhone ?? ''))) {
+      return this.failure(accountId, transactionId, 'invalid_phone', 'MB WAY: indique um número português em formato internacional.');
+    }
+    if (!directMbway && !cfg.publishable_key) {
       // Recusa em vez de cair numa env global: o par client_secret ×
       // publishable_key tem que ser da MESMA conta, e uma pk global de outro
       // titular falharia no confirm com erro ilegível.
@@ -98,7 +104,13 @@ export class StripeProvider {
       );
     }
 
-    const stripe = this.clientFor(secretKey);
+    if (directMbway && currency !== 'EUR') {
+      return this.failure(accountId, transactionId, 'invalid_currency', 'MB WAY: o pagamento deve ser em EUR.');
+    }
+
+    const stripe = directMbway
+      ? this.clientFor(secretKey, '2026-11-18.endive' as Stripe.LatestApiVersion)
+      : this.clientFor(secretKey);
 
     const threeDS = this.risk?.requestThreeDSecure({
       accountId,
@@ -112,35 +124,45 @@ export class StripeProvider {
           amount,
           currency: currency.toLowerCase(),
 
-          // Deixa a Stripe oferecer o que a CONTA tem habilitado e o que é
-          // válido para o país/moeda do comprador. Listar métodos à mão só
-          // ESCONDE o que ela mostraria — e cada método escondido é conversão
-          // perdida sem ninguém perceber.
-          automatic_payment_methods: {
-            enabled: true,
-            // Sem redirect: o checkout é embedado e um método que leva o
-            // comprador para fora quebra o fluxo de upsell. A exceção é o
-            // comprador ter ESCOLHIDO um método que só fecha no banco/app
-            // (iDEAL, MB Way, Bancontact…): com 'never' a Stripe recusava a
-            // confirmação e o método aparecia no checkout sem funcionar.
-            allow_redirects: ctx.allow_redirects === true || STRIPE_REDIRECT_METHODS.has(String(ctx.method ?? '').toLowerCase()) ? 'always' : 'never',
-          },
-
-          // Descriptor por titular. É a causa nº1 de disputa "não reconheço a
-          // compra" quando está errado — e a disputa que mais pesa na review.
-          ...(cfg.descriptor_suffix
-            ? { statement_descriptor_suffix: this.trimDescriptor(cfg.descriptor_suffix) }
-            : {}),
-
-          payment_method_options: {
-            card: {
-              request_three_d_secure: threeDS,
+          ...(directMbway ? {
+            allowed_payment_method_types: ['mb_way'],
+            payment_method_data: {
+              type: 'mb_way' as const,
+              billing_details: { phone: mbwayPhone },
             },
-          },
+            confirm: true,
+          } : {
+            // Deixa a Stripe oferecer o que a CONTA tem habilitado e o que é
+            // válido para o país/moeda do comprador. Listar métodos à mão só
+            // ESCONDE o que ela mostraria — e cada método escondido é conversão
+            // perdida sem ninguém perceber.
+            automatic_payment_methods: {
+              enabled: true,
+              // Sem redirect: o checkout é embedado e um método que leva o
+              // comprador para fora quebra o fluxo de upsell. A exceção é o
+              // comprador ter ESCOLHIDO um método que só fecha no banco/app
+              // (iDEAL, MB Way, Bancontact…): com 'never' a Stripe recusava a
+              // confirmação e o método aparecia no checkout sem funcionar.
+              allow_redirects: ctx.allow_redirects === true || STRIPE_REDIRECT_METHODS.has(String(ctx.method ?? '').toLowerCase()) ? 'always' : 'never',
+            },
 
-          // Radar pontua melhor com a sessão coletada no cliente (device,
-          // comportamento). Sem ela, a Stripe julga só pelos dados do cartão.
-          ...(ctx.radar_session ? { radar_options: { session: ctx.radar_session } } : {}),
+            // Descriptor por titular. É a causa nº1 de disputa "não reconheço a
+            // compra" quando está errado — e a disputa que mais pesa na review.
+            ...(cfg.descriptor_suffix
+              ? { statement_descriptor_suffix: this.trimDescriptor(cfg.descriptor_suffix) }
+              : {}),
+
+            payment_method_options: {
+              card: {
+                request_three_d_secure: threeDS,
+              },
+            },
+
+            // Radar pontua melhor com a sessão coletada no cliente (device,
+            // comportamento). Sem ela, a Stripe julga só pelos dados do cartão.
+            ...(ctx.radar_session ? { radar_options: { session: ctx.radar_session } } : {}),
+
+          }),
 
           // Sem `receipt_email`: a Stripe não manda recibo (nem o do reembolso)
           // ao comprador. Quem fala com ele é a Koopfy — e-mail do provedor com
@@ -162,6 +184,18 @@ export class StripeProvider {
           idempotencyKey: `koopfy_pi_${transactionId}`,
         },
       );
+
+      if (directMbway) {
+        return {
+          success: true,
+          status: 'pending',
+          provider: this.name,
+          accountId,
+          transactionId,
+          providerTransactionId: intent.id,
+          providerStatus: intent.status,
+        };
+      }
 
       return {
         success: true,
@@ -412,9 +446,9 @@ export class StripeProvider {
     }
   }
 
-  private clientFor(secretKey: string): Stripe {
+  private clientFor(secretKey: string, apiVersion: Stripe.LatestApiVersion = '2023-10-16'): Stripe {
     return new Stripe(secretKey, {
-      apiVersion: '2023-10-16',
+      apiVersion,
       // Seguro porque toda escrita aqui manda idempotencyKey.
       maxNetworkRetries: 2,
       // Abaixo do timeout de 10s do executeWithProvider de propósito: preferimos
