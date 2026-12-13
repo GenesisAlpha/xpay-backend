@@ -3,9 +3,9 @@ import {
   Response
 } from 'express';
 
-import {
-  PrismaClient
-} from '@prisma/client';
+import { Prisma, type Transaction } from '@prisma/client';
+import { createHash, randomUUID } from 'node:crypto';
+import prisma from '../../../core/prisma';
 
 
 import { hashApiKey } from '../../../core/utils/api-key';
@@ -13,7 +13,8 @@ import { env } from '../../../core/env';
 import { tryDecryptCredentials } from '../../../core/utils/vault-crypto';
 import { createStripeClient } from '../../../core/utils/stripe-client';
 
-const prisma = new PrismaClient();
+import { currencyMinorUnitFactor, isZeroDecimalCurrency } from '../../../core/utils/currency-units';
+import { isStripeRetryExpired, jsonRecord, PaymentReconciliationRequired } from '../services/checkout-transaction.service';
 
 const normalizePaymentMethod = (
   value: unknown
@@ -194,16 +195,14 @@ export const processDirectCharge =
     req: Request,
     res: Response
   ) => {
-    let transaction: any = null;
+    let transaction: Transaction | null = null;
 
     try {
-      const {
-        amount,
-        currency,
-        payment_method_types,
-        metadata = {},
-        customer = {}
-      } = req.body;
+      const body = jsonRecord(req.body);
+      const { amount, currency } = body;
+      const metadata = jsonRecord(body.metadata);
+      const customer = jsonRecord(body.customer);
+      const paymentMethods = Array.isArray(body.payment_method_types) ? body.payment_method_types : [];
 
       const authorization =
         req.headers.authorization;
@@ -255,21 +254,21 @@ export const processDirectCharge =
         });
       }
 
-      const amountInCents =
-        Number(amount);
+      const amountMinor = typeof amount === 'number' || (typeof amount === 'string' && /^\d+$/.test(amount.trim()))
+        ? Number(amount) : NaN;
 
       if (
-        !Number.isInteger(
-          amountInCents
+        !Number.isSafeInteger(
+          amountMinor
         ) ||
-        amountInCents <= 0
+        amountMinor <= 0
       ) {
         return res.status(400).json({
           success: false,
           error: {
             code: 'INVALID_AMOUNT',
             message:
-              'O amount deve ser um inteiro positivo em cêntimos.'
+              'O amount deve ser um inteiro positivo em unidades mínimas da moeda.'
           }
         });
       }
@@ -296,7 +295,7 @@ export const processDirectCharge =
 
       const rawMethod =
         normalizePaymentMethod(
-          payment_method_types?.[0]
+          paymentMethods[0]
         );
 
       if (
@@ -317,8 +316,8 @@ export const processDirectCharge =
       if (
         rawMethod === 'bizum' &&
         (
-          amountInCents < 50 ||
-          amountInCents > 500000
+          amountMinor < 50 ||
+          amountMinor > 500000
         )
       ) {
         return res.status(400).json({
@@ -369,37 +368,39 @@ export const processDirectCharge =
 
       const store = keyRecord.store;
 
-      const merchantReference =
-        String(
-          metadata.order_id ??
-          metadata.reference ??
-          req.body.reference ??
-          `REQ-${Date.now()}`
-        ).trim();
-
-      transaction =
-        await prisma.transaction.findFirst({
-          where: {
-            merchantId:
-              store.merchantId,
-            reference:
-              merchantReference
-          }
-        });
-
-      if (
-        transaction?.status ===
-        'succeeded'
-      ) {
-        return res.status(409).json({
+      const idempotencyHeader = req.headers['idempotency-key'];
+      const generatedReference = typeof idempotencyHeader === 'string' && idempotencyHeader.trim()
+        ? `REQ-${createHash('sha256').update(store.id).update(':').update(idempotencyHeader.trim()).digest('hex')}`
+        : `REQ-${randomUUID()}`;
+      const merchantReference = String(
+        metadata.order_id ?? metadata.reference ?? body.reference ?? generatedReference
+      ).trim();
+      if (!merchantReference || merchantReference.length > 255) {
+        return res.status(400).json({
           success: false,
-          error: {
-            code:
-              'TRANSACTION_ALREADY_PAID',
-            message:
-              'Transação já paga.'
-          }
+          error: { code: 'INVALID_REFERENCE', message: 'Referência de pagamento inválida.' }
         });
+      }
+
+      const amountMajor = new Prisma.Decimal(amountMinor).div(currencyMinorUnitFactor(currencyUpper));
+      const scope = { merchantId: store.merchantId, storeId: store.id };
+      const validateReference = (existing: Transaction) => {
+        if (existing.merchantId !== scope.merchantId || existing.storeId !== scope.storeId
+          || existing.checkoutSessionId || !existing.rawRequest || existing.method !== rawMethod
+          || existing.currency !== currencyUpper || !existing.amount.equals(amountMajor)) {
+          throw new PaymentReconciliationRequired();
+        }
+      };
+      transaction = await prisma.transaction.findUnique({ where: { reference: merchantReference } });
+
+      if (transaction) {
+        validateReference(transaction);
+        if (transaction.status === 'succeeded') {
+          return res.status(409).json({
+            success: false,
+            error: { code: 'TRANSACTION_ALREADY_PAID', message: 'Transação já paga.' }
+          });
+        }
       }
 
       const availableVaults =
@@ -460,8 +461,12 @@ export const processDirectCharge =
           );
       }
 
-      gatewayVault ??=
-        availableVaults[0];
+      gatewayVault ??= availableVaults[0];
+
+      if (transaction) {
+        gatewayVault = availableVaults.find(vault => vault.id === transaction?.gatewayVaultId);
+        if (!gatewayVault) throw new PaymentReconciliationRequired();
+      }
 
       if (!gatewayVault) {
         return res.status(400).json({
@@ -555,70 +560,12 @@ export const processDirectCharge =
           }
         });
       }
-
-      if (transaction) {
-        transaction =
-          await prisma.transaction.update({
-            where: {
-              id: transaction.id
-            },
-            data: {
-              amount:
-                amountInCents / 100,
-              currency:
-                currencyUpper,
-              status: 'pending',
-              method: rawMethod,
-              gateway:
-                gatewayVault.provider,
-              gatewayVaultId:
-                gatewayVault.id,
-              providerId: null,
-              customerEmail:
-                customer.email || null,
-              rawRequest:
-                JSON.parse(
-                  JSON.stringify(
-                    req.body
-                  )
-                )
-            }
-          });
-      } else {
-        transaction =
-          await prisma.transaction.create({
-            data: {
-              merchantId:
-                store.merchantId,
-              storeId: store.id,
-              gatewayVaultId:
-                gatewayVault.id,
-              reference:
-                merchantReference,
-              amount:
-                amountInCents / 100,
-              currency:
-                currencyUpper,
-              status: 'pending',
-              method: rawMethod,
-              gateway:
-                gatewayVault.provider,
-              rawRequest:
-                JSON.parse(
-                  JSON.stringify(
-                    req.body
-                  )
-                ),
-              customerEmail:
-                customer.email || null
-            }
-          });
+      if (apiKeyEnvironment !== 'test' && apiKeyEnvironment !== 'live') {
+        return res.status(401).json({
+          success: false,
+          error: { code: 'ACCESS_DENIED', message: 'Acesso negado.' }
+        });
       }
-
-      const stripeClient =
-        createStripeClient(
-          stripeSecretKey
-        );
 
       /*
        * `payment_method_types` was REMOVED from PaymentIntent create
@@ -627,12 +574,10 @@ export const processDirectCharge =
        * payment_method_data blocks below still drive the chosen method.
        */
       const stripePayload: any = {
-        amount: amountInCents,
+        amount: amountMinor,
         currency:
           currencyUpper.toLowerCase(),
         metadata: {
-          xpay_transaction_id:
-            transaction.id,
           merchant_reference:
             merchantReference,
           xpay_method: rawMethod
@@ -685,25 +630,58 @@ export const processDirectCharge =
           );
       }
 
-      const idempotencyKey =
-        [
-          'xpay',
-          store.id,
-          merchantReference,
-          rawMethod
-        ]
-          .join(':')
-          .slice(0, 255);
+      const operationFingerprint = createHash('sha256').update(JSON.stringify(stripePayload)).digest('hex');
+      const accountFingerprint = createHash('sha256').update(gatewayVault.credentialsCipher).digest('hex');
 
-      const paymentIntent =
-        await stripeClient
-          .paymentIntents
-          .create(
-            stripePayload,
-            {
-              idempotencyKey
+      if (!transaction) {
+        try {
+          transaction = await prisma.transaction.create({
+            data: {
+              ...scope,
+              gatewayVaultId: gatewayVault.id,
+              reference: merchantReference,
+              amount: amountMajor,
+              currency: currencyUpper,
+              status: 'pending',
+              method: rawMethod,
+              gateway: gatewayVault.provider,
+              rawRequest: { amount: amountMinor, currency: currencyUpper, payment_method_types: [rawMethod] },
+              customerEmail: typeof customer.email === 'string' ? customer.email : null,
+              metadata: { operationFingerprint, accountFingerprint }
             }
-          );
+          });
+        } catch (error) {
+          if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') throw error;
+          transaction = await prisma.transaction.findUnique({ where: { reference: merchantReference } });
+          if (!transaction) throw new PaymentReconciliationRequired();
+          validateReference(transaction);
+        }
+      }
+
+      const operation = jsonRecord(transaction.metadata);
+      if (transaction.gatewayVaultId !== gatewayVault.id || transaction.status === 'succeeded'
+        || (operation.operationFingerprint && operation.operationFingerprint !== operationFingerprint)) {
+        throw new PaymentReconciliationRequired();
+      }
+
+      const stripeClient = createStripeClient(stripeSecretKey);
+      let paymentIntent;
+      if (transaction.providerId) {
+        paymentIntent = await stripeClient.paymentIntents.retrieve(transaction.providerId);
+      } else {
+        if (operation.accountFingerprint !== accountFingerprint || isStripeRetryExpired(transaction.createdAt)) {
+          throw new PaymentReconciliationRequired();
+        }
+
+        stripePayload.metadata.xpay_transaction_id = transaction.id;
+        const idempotencyKey = `xpay_direct_${transaction.id}`;
+        paymentIntent = await stripeClient.paymentIntents.create(stripePayload, { idempotencyKey });
+      }
+
+      if (paymentIntent.amount !== amountMinor || paymentIntent.currency.toUpperCase() !== currencyUpper
+        || paymentIntent.metadata?.xpay_transaction_id !== transaction.id) {
+        throw new PaymentReconciliationRequired();
+      }
 
       const providerStatus =
         paymentIntent.status;
@@ -717,21 +695,18 @@ export const processDirectCharge =
             ? 'canceled'
             : 'pending';
 
-      await prisma.transaction.update({
+      const persisted = await prisma.transaction.updateMany({
         where: {
-          id: transaction.id
+          id: transaction.id,
+          status: { notIn: ['succeeded', 'processing', 'refunded', 'canceled'] },
+          OR: [{ providerId: null }, { providerId: paymentIntent.id }]
         },
-        data: {
-          providerId:
-            paymentIntent.id,
-          status:
-            immediateDbStatus,
-          rawResponse:
-            sanitizePaymentIntent(
-              paymentIntent
-            )
-        }
+        data: { providerId: paymentIntent.id, status: immediateDbStatus, rawResponse: sanitizePaymentIntent(paymentIntent) }
       });
+      if (!persisted.count) {
+        const current = await prisma.transaction.findUnique({ where: { id: transaction.id }, select: { providerId: true } });
+        if (current?.providerId !== paymentIntent.id) throw new PaymentReconciliationRequired();
+      }
 
       let orchestratorAction:
         | Record<string, unknown>
@@ -761,10 +736,7 @@ export const processDirectCharge =
               nextAction
                 .multibanco_display_details
                 .reference,
-            montante:
-              `${(
-                amountInCents / 100
-              ).toFixed(2)} ${currencyUpper}`
+            montante: `${amountMajor.toFixed(isZeroDecimalCurrency(currencyUpper) ? 0 : 2)} ${currencyUpper}`
           };
         } else if (
           rawMethod === 'mb_way'
@@ -820,6 +792,13 @@ export const processDirectCharge =
           orchestratorAction
       });
     } catch (error: any) {
+      if (error instanceof PaymentReconciliationRequired) {
+        return res.status(409).json({
+          success: false,
+          error: { code: 'PAYMENT_RECONCILIATION_REQUIRED', message: error.message }
+        });
+      }
+
       const paymentIntent =
         error?.payment_intent ??
         error?.raw?.payment_intent ??
@@ -827,12 +806,15 @@ export const processDirectCharge =
 
       if (
         transaction &&
-        paymentIntent
+        typeof paymentIntent?.id === 'string' &&
+        paymentIntent.metadata?.xpay_transaction_id === transaction.id
       ) {
         try {
-          await prisma.transaction.update({
+          await prisma.transaction.updateMany({
             where: {
-              id: transaction.id
+              id: transaction.id,
+              status: { notIn: ['succeeded', 'processing', 'refunded', 'canceled'] },
+              OR: [{ providerId: null }, { providerId: paymentIntent.id }]
             },
             data: {
               status: 'failed',
@@ -903,6 +885,7 @@ export const processDirectCharge =
 
       return res.status(500).json({
         success: false,
+        ...(transaction ? { transactionId: transaction.id, reference: transaction.reference } : {}),
         error: {
           code:
             'PAYMENT_PROCESSING_ERROR',
@@ -966,7 +949,7 @@ export const getDirectTransactionStatus =
           ? req.params.id[0]
           : String(req.params.id ?? '').trim();
 
-      if (!transactionId) {
+      if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(transactionId)) {
         return res.status(400).json({
           success: false,
           error: {
@@ -981,7 +964,9 @@ export const getDirectTransactionStatus =
           where: {
             id: transactionId,
             storeId: keyRecord.store.id,
-            merchantId: keyRecord.store.merchantId
+            merchantId: keyRecord.store.merchantId,
+            checkoutSessionId: null,
+            rawRequest: { not: Prisma.DbNull }
           },
           select: {
             id: true,
@@ -990,11 +975,15 @@ export const getDirectTransactionStatus =
             currency: true,
             status: true,
             method: true,
-            createdAt: true
+            createdAt: true,
+            gatewayVault: { select: { credentialsCipher: true } }
           }
         });
 
-      if (!transaction) {
+      const credential = transaction?.gatewayVault && tryDecryptCredentials(transaction.gatewayVault.credentialsCipher).secretKey;
+      const environment = keyRecord.environment.trim().toLowerCase();
+      if (!transaction || typeof credential !== 'string'
+        || environment === 'unknown' || environment !== getStripeMode(credential.trim())) {
         return res.status(404).json({
           success: false,
           error: {

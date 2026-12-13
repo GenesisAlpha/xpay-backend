@@ -1,8 +1,50 @@
 import crypto from 'crypto';
 import { Response } from 'express';
+import { Prisma } from '@prisma/client';
 import prisma from '../../../core/prisma';
 import { AuthRequest } from '../../../middleware/auth.middleware';
 import { calculateDPlus3ReleaseDate } from '../../../core/utils/business-days';
+import { currencyMinorUnitFactor } from '../../../core/utils/currency-units';
+
+const activeStatuses = new Set(['draft', 'pendente', 'pending_manager']);
+const reservationKind = 'available_to_reserved';
+const validUuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+class PayoutRequestConflict extends Error {
+  constructor(readonly code: string, message: string) {
+    super(message);
+  }
+}
+
+function parsePayoutAmount(value: unknown, currency: string): Prisma.Decimal | null {
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  const text = String(value).trim();
+  if (!/^\d{1,16}(?:\.\d{1,2})?$/.test(text)) return null;
+  const amount = new Prisma.Decimal(text);
+  return amount.greaterThan(0) && amount.times(currencyMinorUnitFactor(currency)).isInteger() ? amount : null;
+}
+
+async function lockPayoutRequest(tx: Prisma.TransactionClient, id: string, merchantId: string) {
+  if (!validUuid.test(id)) return null;
+  const [locked] = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM wallet_movements
+    WHERE id = ${id}::uuid AND merchant_id = ${merchantId}::uuid
+      AND type = 'payout_request' AND direction = 'out'
+    FOR UPDATE
+  `;
+  return locked ? tx.walletMovement.findUnique({ where: { id: locked.id } }) : null;
+}
+
+function payoutError(res: Response, error: unknown) {
+  if (error instanceof PayoutRequestConflict) {
+    return res.status(409).json({ success: false, error: { code: error.code, message: error.message } });
+  }
+  console.error('[PAYOUT_REQUEST_STATE_ERROR]', error);
+  return res.status(500).json({
+    success: false,
+    error: { code: 'PAYOUT_REQUEST_STATE_ERROR', message: 'Erro ao atualizar pedido de payout.' }
+  });
+}
 
 const toNumber = (value: unknown): number => {
   const n = Number(value ?? 0);
@@ -67,7 +109,7 @@ export const getFundingOptions = async (req: AuthRequest, res: Response) => {
   try {
     const [stores, wallet, pendingIn] = await Promise.all([
       prisma.store.findMany({
-        where: { merchantId },
+        where: { merchantId, status: 'active' },
         orderBy: { createdAt: 'asc' },
         select: { id: true, storeCode: true, name: true, currency: true }
       }),
@@ -81,7 +123,10 @@ export const getFundingOptions = async (req: AuthRequest, res: Response) => {
       })
     ]);
 
-    const targetStore = (requestedStoreId ? stores.find(s => s.id === requestedStoreId) : null) ?? stores[0] ?? null;
+    const targetStore = requestedStoreId ? stores.find(s => s.id === requestedStoreId) : stores[0];
+    if (requestedStoreId && !targetStore) {
+      return res.status(404).json({ success: false, error: { code: 'STORE_NOT_FOUND', message: 'Loja não encontrada.' } });
+    }
     const available = toNumber(wallet?.available ?? 0);
     const pendingAmount = toNumber(pendingIn.reduce((acc, m) => acc + Number(m.amount), 0));
 
@@ -162,27 +207,36 @@ export const createPayoutRequest = async (req: AuthRequest, res: Response) => {
   try {
     const storeId = String(req.body?.storeId ?? '').trim();
     const currency = String(req.body?.currency ?? 'EUR').trim().toUpperCase();
-    const allocations = Array.isArray(req.body?.allocations) ? req.body.allocations : [];
-    const totalAmount = toNumber(
-      allocations.reduce((acc: number, a: any) => acc + Number(a?.amount ?? 0), 0) || Number(req.body?.amount ?? 0)
-    );
-
-    if (totalAmount <= 0) {
+    const allocations: Prisma.InputJsonArray = Array.isArray(req.body?.allocations) ? req.body.allocations : [];
+    const amounts = allocations.length
+      ? allocations.map(allocation => parsePayoutAmount(
+        allocation && typeof allocation === 'object' && 'amount' in allocation ? allocation.amount : null,
+        currency
+      ))
+      : [parsePayoutAmount(req.body?.amount, currency)];
+    const totalAmount = amounts.reduce<Prisma.Decimal>((sum, amount) => sum.plus(amount ?? 0), new Prisma.Decimal(0));
+    if (!/^[A-Z]{3}$/.test(currency) || amounts.some(amount => !amount) || totalAmount.gte('10000000000000000')) {
       return res.status(400).json({ success: false, error: { code: 'INVALID_AMOUNT', message: 'Montante de payout inválido.' } });
     }
 
+    if (storeId && !validUuid.test(storeId)) {
+      return res.status(404).json({ success: false, error: { code: 'STORE_NOT_FOUND', message: 'Loja não encontrada.' } });
+    }
     const [store, wallet] = await Promise.all([
       storeId
-        ? prisma.store.findFirst({ where: { id: storeId, merchantId }, select: { id: true, storeCode: true, name: true } })
-        : prisma.store.findFirst({ where: { merchantId }, select: { id: true, storeCode: true, name: true } }),
+        ? prisma.store.findFirst({ where: { id: storeId, merchantId, status: 'active' }, select: { id: true, storeCode: true, name: true } })
+        : prisma.store.findFirst({ where: { merchantId, status: 'active' }, select: { id: true, storeCode: true, name: true } }),
       prisma.wallet.findUnique({ where: { merchantId_currency: { merchantId, currency } } })
     ]);
+    if (storeId && !store) {
+      return res.status(404).json({ success: false, error: { code: 'STORE_NOT_FOUND', message: 'Loja não encontrada.' } });
+    }
 
     if (!wallet) {
       return res.status(404).json({ success: false, error: { code: 'WALLET_NOT_FOUND', message: `Carteira ${currency} não encontrada.` } });
     }
 
-    if (totalAmount > toNumber(wallet.available)) {
+    if (totalAmount.greaterThan(wallet.available)) {
       return res.status(400).json({
         success: false,
         error: { code: 'INSUFFICIENT_AVAILABLE_BALANCE', message: 'Saldo disponível insuficiente para este payout manual.' }
@@ -229,16 +283,33 @@ export const cancelPayoutRequest = async (req: AuthRequest, res: Response) => {
   }
 
   const id = String(req.params.id ?? '');
-  const updated = await prisma.walletMovement.updateMany({
-    where: { id, merchantId, direction: 'out', type: 'payout_request', status: { in: ['draft', 'pendente', 'pending_manager'] } },
-    data: { status: 'cancelled' }
-  });
+  try {
+    const updated = await prisma.$transaction(async tx => {
+      const movement = await lockPayoutRequest(tx, id, merchantId);
+      if (!movement) return null;
+      if (['cancelled', 'canceled'].includes(movement.status)) return movement;
+      if (!activeStatuses.has(movement.status)) {
+        throw new PayoutRequestConflict('PAYOUT_STATE_CONFLICT', 'Este pedido já foi finalizado.');
+      }
 
-  if (updated.count === 0) {
-    return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Pedido de payout não encontrado.' } });
+      const meta = movement.metadata as Prisma.JsonObject | null;
+      if (meta?.reservationKind === reservationKind) {
+        const wallet = await tx.wallet.updateMany({
+          where: { id: movement.walletId, merchantId, currency: movement.currency, reserved: { gte: movement.amount } },
+          data: { reserved: { decrement: movement.amount }, available: { increment: movement.amount } }
+        });
+        if (!wallet.count) throw new PayoutRequestConflict('PAYOUT_RECONCILIATION_REQUIRED', 'A reserva do pedido precisa ser reconciliada.');
+      }
+
+      return tx.walletMovement.update({ where: { id }, data: { status: 'cancelled' } });
+    });
+    if (!updated) {
+      return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Pedido de payout não encontrado.' } });
+    }
+    return res.json({ success: true, data: { ok: true } });
+  } catch (error) {
+    return payoutError(res, error);
   }
-
-  return res.json({ success: true, data: { ok: true } });
 };
 
 export const requestManagerApproval = async (req: AuthRequest, res: Response) => {
@@ -248,21 +319,46 @@ export const requestManagerApproval = async (req: AuthRequest, res: Response) =>
   }
 
   const id = String(req.params.id ?? '');
-  const existing = await prisma.walletMovement.findFirst({
-    where: { id, merchantId, direction: 'out', type: 'payout_request' }
-  });
-  if (!existing) {
-    return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Pedido de payout não encontrado.' } });
-  }
+  try {
+    const updated = await prisma.$transaction(async tx => {
+      const movement = await lockPayoutRequest(tx, id, merchantId);
+      if (!movement) return null;
+      if (!activeStatuses.has(movement.status)) {
+        throw new PayoutRequestConflict('PAYOUT_STATE_CONFLICT', 'Este pedido já foi finalizado.');
+      }
 
-  const meta = (existing.metadata && typeof existing.metadata === 'object' ? existing.metadata : {}) as Record<string, unknown>;
-  const updated = await prisma.walletMovement.update({
-    where: { id: existing.id },
-    data: {
-      status: 'pending_manager',
-      metadata: { ...meta, requestedAt: new Date().toISOString(), version: Number(meta.version ?? 1) + 1 }
+      const meta = (movement.metadata ?? {}) as Prisma.JsonObject;
+      if (movement.status === 'pending_manager' && meta.reservationKind === reservationKind) return movement;
+      const version = Number(meta.version ?? 1);
+      if (req.body?.expectedVersion !== undefined && req.body.expectedVersion !== version) {
+        throw new PayoutRequestConflict('PAYOUT_VERSION_CONFLICT', 'Este pedido foi atualizado. Recarregue e tente novamente.');
+      }
+      if (!movement.amount.greaterThan(0)
+        || !movement.amount.times(currencyMinorUnitFactor(movement.currency)).isInteger()) {
+        throw new PayoutRequestConflict('PAYOUT_RECONCILIATION_REQUIRED', 'O valor do pedido precisa ser reconciliado.');
+      }
+
+      const wallet = await tx.wallet.updateMany({
+        where: { id: movement.walletId, merchantId, currency: movement.currency, available: { gte: movement.amount } },
+        data: { available: { decrement: movement.amount }, reserved: { increment: movement.amount } }
+      });
+      if (!wallet.count) {
+        throw new PayoutRequestConflict('INSUFFICIENT_AVAILABLE_BALANCE', 'Saldo disponível insuficiente para reservar este payout.');
+      }
+
+      return tx.walletMovement.update({
+        where: { id },
+        data: {
+          status: 'pending_manager',
+          metadata: { ...meta, reservationKind, requestedAt: new Date().toISOString(), version: version + 1 }
+        }
+      });
+    });
+    if (!updated) {
+      return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Pedido de payout não encontrado.' } });
     }
-  });
-
-  return res.json({ success: true, data: formatPayoutRequest(updated, null) });
+    return res.json({ success: true, data: formatPayoutRequest(updated, null) });
+  } catch (error) {
+    return payoutError(res, error);
+  }
 };

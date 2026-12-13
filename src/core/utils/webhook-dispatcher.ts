@@ -10,7 +10,10 @@ export const dispatchMerchantWebhook = async (transactionId: string, eventType: 
   try {
     const transaction = await prisma.transaction.findUnique({
       where: { id: transactionId },
-      include: { store: { include: { webhooks: true } } }
+      include: {
+        store: { include: { webhooks: true } },
+        checkoutSession: { select: { reference: true } }
+      }
     });
 
     if (!transaction || !transaction.store) return false;
@@ -24,7 +27,7 @@ export const dispatchMerchantWebhook = async (transactionId: string, eventType: 
       event: eventType,
       transaction_id: transaction.id,
       reference: transaction.providerId || transaction.reference,
-      merchant_reference: transaction.reference,
+      merchant_reference: transaction.checkoutSession?.reference || transaction.reference,
       amount: majorToMinor(Number(transaction.amount), transaction.currency),
       currency: transaction.currency,
       status: transaction.status,

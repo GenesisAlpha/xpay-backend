@@ -295,10 +295,12 @@ Bearer API_KEY
 
 Envie `amount` como inteiro na menor unidade da moeda (mínimo de 50 unidades).
 O link dinâmico devolvido em `checkoutUrl` expira após 30 minutos.
-Se enviar `Idempotency-Key`, a API procura uma sessão pendente ou em processamento,
-ainda válida, com a mesma referência na Store. Uma divergência de montante, moeda
-ou e-mail devolve `409 CHECKOUT_SESSION_CONFLICT`. Este fluxo ainda não garante
-deduplicação de pedidos de criação concorrentes.
+Use uma API key da Store com `payments_write` ou `payments:write`. O ambiente da chave deve corresponder ao do gateway.
+A chave opcional `Idempotency-Key` aceita até 255 caracteres. O índice único usa Store, ambiente e SHA-256 da chave.
+Uma criação devolve 201. Repetir o mesmo pedido devolve 200 com `idempotent: true` e a sessão original, inclusive após expirar.
+Escolha nova chave para um novo pedido. Divergências de referência, montante, moeda, e-mail ou metadados devolvem
+`409 CHECKOUT_SESSION_CONFLICT`. Uma sessão antiga em curso com referência coincidente precisa ser reconciliada antes da repetição.
+A garantia aplica-se às sessões criadas com a nova versão enquanto persistirem no banco.
 
 Body
 
@@ -328,7 +330,7 @@ Response
 
         "sessionId":"",
 
-        "checkoutUrl":"https://checkout.xpayments.digital/pay/SESSION"
+        "checkoutUrl":"https://checkout.xpay.expert/pay/SESSION"
 
     }
 
@@ -365,8 +367,44 @@ Response
 
 }
 
-Links fixos ou reutilizáveis ainda dependem de persistência e resgate no backend.
-O endpoint de gestão `GET /payment-links` no momento devolve uma lista vazia.
+### Links fixos e dinâmicos
+
+Os paths abaixo usam o prefixo `/api/v1`. A gestão exige o JWT do merchant
+e apenas permite aceder aos seus links e criar links para Stores próprias ativas.
+`XPAYMENTS_PAYMENT_LINKS_ENABLED=true` habilita os endpoints em produção após
+aplicar a migração e publicar as interfaces compatíveis.
+
+| Método | Path | Resultado |
+|---|---|---|
+| GET | `/payment-links?page=1&limit=50` | Lista paginada com `items`, `total`, `page` e `limit`. |
+| POST | `/payment-links` | Cria um link e retorna 201 com a URL `/l/{code}`. |
+| PATCH | `/payment-links/{id}` | Atualiza `name`, `description` ou `active`. |
+| GET | `/payment-links/{code}` | Consulta pública do valor, limites, descrição e nome da Store. |
+| POST | `/payment-links/{code}/redeem` | Cria uma sessão e retorna 201 com `sessionId` e `expiresAt`. |
+
+Para criar um link, envie `storeId`, `kind`, `name` e a `currency` da Store.
+Os montantes são inteiros em unidades mínimas. Um link `dynamic` exige
+`amountMinor` e `expiresAt` (ISO 8601) e permite uma única sessão.
+Um link `fixed` aceita `amountMinor` ou o par `minAmountMinor` e
+`maxAmountMinor`, além dos campos opcionais `expiresAt` e `maxUses`.
+`description` é mostrada ao comprador. A gestão retém `externalReference`
+sem a devolver no endpoint público.
+
+No resgate, envie `Idempotency-Key` com 16 a 128 caracteres alfanuméricos,
+hífens ou sublinhados. Use `{}` para um montante fixo ou envie
+`{ "amountMinor": 2500 }` quando o comprador puder escolher um valor dentro
+dos limites. Repetir o pedido com a mesma chave e montante retorna a sessão
+existente com 200. Uma divergência retorna 409 `REDEMPTION_CONFLICT`.
+Cada novo resgate confirmado reserva uma utilização, mesmo se o comprador
+abandonar a sessão, e cria uma referência independente. O resgate não inicia
+um pagamento. A sessão tem uma duração máxima de 30 minutos, limitada
+também pela expiração do link. Links encerrados, esgotados ou de Stores
+inativas devolvem 404 para novas sessões. Os resultados da gestão incluem o
+total de sessões e as conversões confirmadas.
+
+O dashboard oferece copiar, partilhar e abrir o QR code da URL. A página
+`/l/{code}/qr` gera o código localmente para abrir o link de checkout. A
+leitura do QR abre a ficha do link e o comprador escolhe quando iniciar a sessão.
 
 PAYMENT API
 

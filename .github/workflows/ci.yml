@@ -16,11 +16,11 @@ jobs:
         env:
           POSTGRES_USER: ci
           POSTGRES_PASSWORD: ci
-          POSTGRES_DB: ci
+          POSTGRES_DB: xpay_test_ci
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U ci -d ci"
+          --health-cmd "pg_isready -U ci -d xpay_test_ci"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -41,8 +41,8 @@ jobs:
       - name: Generate Prisma client
         run: npx prisma generate
         env:
-          DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci
-          DIRECT_URL: postgresql://ci:ci@127.0.0.1:5432/ci
+          DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/xpay_test_ci
+          DIRECT_URL: postgresql://ci:ci@127.0.0.1:5432/xpay_test_ci
 
       - name: TypeScript build
         run: npm run build
@@ -50,19 +50,23 @@ jobs:
       - name: Smoke tests (security gate)
         run: npm test
 
-      - name: Checkout and XpIA regressions
-        run: node --import tsx --test scripts/checkout-amount.test.ts src/modules/ai/routes/ai.routes.test.ts
-
       - name: Apply migrations to isolated PostgreSQL
         run: npm run db:migrate:deploy
         env:
-          DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci
-          DIRECT_URL: postgresql://ci:ci@127.0.0.1:5432/ci
+          DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/xpay_test_ci
+          DIRECT_URL: postgresql://ci:ci@127.0.0.1:5432/xpay_test_ci
 
-      - name: Settlement concurrency regression
-        run: node --import tsx --test scripts/settlement-release.test.ts
+      - name: Integration tests in disposable PostgreSQL
         env:
-          XPAY_TEST_DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci
+          DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/xpay_test_ci
+          DIRECT_URL: postgresql://ci:ci@127.0.0.1:5432/xpay_test_ci
+          XPAY_TEST_DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/xpay_test_ci
+          XPIA_ENABLED: "false"
+          XPAYMENTS_SETTLEMENT_CRON_ENABLED: "false"
+        run: |
+          export JWT_SECRET="$(openssl rand -hex 32)"
+          export ENCRYPTION_MASTER_KEY="$(openssl rand -hex 32)"
+          node --import tsx --test --test-concurrency=1 scripts/*.test.ts src/modules/ai/routes/ai.routes.test.ts
 
       - name: Docker build
         run: docker build -t xpay-backend:ci .

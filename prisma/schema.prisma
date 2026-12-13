@@ -29,7 +29,9 @@ model Merchant {
   products         Product[]
   stores           Store[]
   checkoutSessions CheckoutSession[]
+  paymentLinks     PaymentLink[]
   gatewayVaults    GatewayVault[]
+  commercialLicenses CommercialLicense[]
 
   @@map("merchants")
 }
@@ -75,6 +77,7 @@ model Transaction {
   id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   merchantId     String   @map("merchant_id") @db.Uuid
   storeId        String?  @map("store_id") @db.Uuid
+  checkoutSessionId String? @unique @map("checkout_session_id") @db.Uuid
   gatewayVaultId String?  @map("gateway_vault_id") @db.Uuid
   providerId     String?  @map("provider_id")
   reference      String   @unique
@@ -97,6 +100,7 @@ model Transaction {
 
   merchant     Merchant      @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   store        Store?        @relation(fields: [storeId], references: [id], onDelete: SetNull)
+  checkoutSession CheckoutSession? @relation(fields: [checkoutSessionId], references: [id], onDelete: SetNull)
   gatewayVault GatewayVault? @relation(fields: [gatewayVaultId], references: [id], onDelete: SetNull)
 
   @@index([merchantId])
@@ -158,12 +162,35 @@ model Store {
 
   merchant         Merchant          @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   checkoutSessions CheckoutSession[]
+  paymentLinks     PaymentLink[]
   gatewayVaults    GatewayVault[]
   transactions     Transaction[]
   apiKeys          ApiKey[]
   webhooks         Webhook[]
+  commercialLicenses CommercialLicense[]
+  observedPaymentFixtures ObservedPaymentFixture[]
 
+  @@unique([id, merchantId], map: "commercial_stores_owner")
   @@map("stores")
+}
+
+model ObservedPaymentFixture {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  storeId     String   @map("store_id") @db.Uuid
+  provider    String
+  externalId  String   @map("external_id")
+  source      String   @default("manual_demo_csv")
+  status      String
+  amountMinor Int      @map("amount_minor")
+  currency    String
+  occurredAt  DateTime @map("occurred_at") @db.Timestamptz
+  importedAt  DateTime @default(now()) @map("imported_at") @db.Timestamptz
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, provider, externalId])
+  @@index([storeId, occurredAt, id])
+  @@map("observed_payment_fixtures")
 }
 
 model ApiKey {
@@ -203,6 +230,10 @@ model CheckoutSession {
   merchantId     String   @map("merchant_id") @db.Uuid
   storeId        String   @map("store_id") @db.Uuid
   gatewayVaultId String?  @map("gateway_vault_id") @db.Uuid
+  paymentLinkId  String?  @map("payment_link_id") @db.Uuid
+  apiEnvironment String? @map("api_environment")
+  idempotencyHash String? @map("idempotency_hash")
+  paymentLinkRequestKey String? @map("payment_link_request_key")
   amount         Decimal  @db.Decimal(18, 2)
   checkoutUrl    String?  @map("checkout_url")
   currency       String   @default("EUR")
@@ -216,8 +247,40 @@ model CheckoutSession {
   merchant     Merchant      @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   store        Store         @relation(fields: [storeId], references: [id], onDelete: Cascade)
   gatewayVault GatewayVault? @relation(fields: [gatewayVaultId], references: [id])
+  transaction Transaction?
+  paymentLink  PaymentLink? @relation(fields: [paymentLinkId], references: [id], onDelete: SetNull)
 
+  @@unique([paymentLinkId, paymentLinkRequestKey])
+  @@unique([storeId, apiEnvironment, idempotencyHash], map: "checkout_idempotency_store_environment_key")
   @@map("checkout_sessions")
+}
+
+model PaymentLink {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  merchantId        String    @map("merchant_id") @db.Uuid
+  storeId           String    @map("store_id") @db.Uuid
+  code              String    @unique
+  kind              String
+  name              String
+  description       String?
+  currency          String
+  amountMinor       BigInt?   @map("amount_minor")
+  minAmountMinor    BigInt?   @map("min_amount_minor")
+  maxAmountMinor    BigInt?   @map("max_amount_minor")
+  externalReference String?   @map("external_reference")
+  maxUses           Int?      @map("max_uses")
+  uses              Int       @default(0)
+  active            Boolean   @default(true)
+  expiresAt         DateTime? @map("expires_at") @db.Timestamptz
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  sessions CheckoutSession[]
+
+  @@index([merchantId, createdAt])
+  @@index([storeId])
+  @@map("payment_links")
 }
 
 model GatewayVault {
@@ -234,4 +297,47 @@ model GatewayVault {
   transactions     Transaction[]
   checkoutSessions CheckoutSession[]
   @@map("gateway_vaults")
+}
+
+model CommercialPlanVersion {
+  code         String
+  version      Int
+  name         String
+  billingKind  String   @map("billing_kind")
+  featureCodes Json     @map("feature_codes")
+  publishedAt  DateTime @default(now()) @map("published_at") @db.Timestamptz
+  licenses     CommercialLicense[]
+
+  @@id([code, version])
+  @@map("commercial_plan_versions")
+}
+
+model CommercialLicense {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  merchantId  String    @map("merchant_id") @db.Uuid
+  storeId     String?   @map("store_id") @db.Uuid
+  planCode    String    @map("plan_code")
+  planVersion Int       @map("plan_version")
+  status      String    @default("ACTIVE")
+  validFrom   DateTime  @map("valid_from") @db.Timestamptz
+  validUntil  DateTime? @map("valid_until") @db.Timestamptz
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  store Store? @relation(fields: [storeId, merchantId], references: [id, merchantId], onDelete: NoAction, onUpdate: NoAction)
+  plan CommercialPlanVersion @relation(fields: [planCode, planVersion], references: [code, version], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([merchantId, storeId, status, validFrom], map: "commercial_licenses_by_merchant")
+  @@map("commercial_licenses")
+}
+
+model CommercialAuditEvent {
+  id         BigInt   @id @default(autoincrement())
+  actorId    String   @map("actor_id") @db.Uuid
+  action     String
+  targetId   String   @map("target_id")
+  details    Json
+  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz
+
+  @@map("commercial_audit_events")
 }

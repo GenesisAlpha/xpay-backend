@@ -5,6 +5,7 @@ const router = Router();
 
 router.get('/store-control/stores', ctrl.listStoreControlStores);
 router.get('/stores/:storeId/integration', ctrl.getStoreIntegration);
+router.get('/stores/:storeId/routing-preview', ctrl.previewCheckoutRouting);
 router.get('/stores/:storeId/payment-methods', ctrl.listStorePaymentMethods);
 router.put('/stores/:storeId/payment-methods/:methodId', ctrl.updateStorePaymentMethod);
 
