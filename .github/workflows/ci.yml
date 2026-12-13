@@ -66,7 +66,17 @@ jobs:
         run: |
           export JWT_SECRET="$(openssl rand -hex 32)"
           export ENCRYPTION_MASTER_KEY="$(openssl rand -hex 32)"
-          node --import tsx --test --test-concurrency=1 scripts/*.test.ts src/modules/ai/routes/ai.routes.test.ts
+          export XPAYMENTS_PAYMENT_LINKS_ENABLED=true
+          export XPAYMENTS_OBSERVER_DEMO_ENABLED=true
+          report="$(mktemp)"
+          if ! node --import tsx --test --test-concurrency=1 scripts/*.test.ts src/modules/ai/routes/ai.routes.test.ts > "$report" 2>&1; then
+            cat "$report"
+            while IFS= read -r failed; do
+              printf '::error title=Integration test failed::%s\n' "$failed"
+            done < <(awk '/^[[:space:]]*not ok / {sub(/^[[:space:]]*/, ""); print}' "$report")
+            exit 1
+          fi
+          cat "$report"
 
       - name: Docker build
         run: docker build -t xpay-backend:ci .
