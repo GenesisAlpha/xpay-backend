@@ -61,6 +61,7 @@ jobs:
           DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/xpay_test_ci
           DIRECT_URL: postgresql://ci:ci@127.0.0.1:5432/xpay_test_ci
           XPAY_TEST_DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/xpay_test_ci
+          CHECKOUT_BASE_URL: http://127.0.0.1:3001
           XPIA_ENABLED: "false"
           XPAYMENTS_SETTLEMENT_CRON_ENABLED: "false"
         run: |
