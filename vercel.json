@@ -1,0 +1,7 @@
+{
+  "git": {
+    "deploymentEnabled": {
+      "mission-003-gold": false
+    }
+  }
+}

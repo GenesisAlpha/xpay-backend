@@ -8,3 +8,7 @@ Use Node 20, npm ci e npm run prisma:generate. Em ambiente local, prepare a cone
 - [Arquitetura](docs/ARCHITECTURE.md)
 - [Relatório de entrega](docs/FINAL-PLATFORM-REPORT.md)
 - [Publicação](docs/DEPLOYMENT-AND-ROLLBACK.md)
+
+## Release Mission 003
+
+A avaliação visual e a homologação financeira têm gates separados. Consulte o [relatório final](docs/releases/FINAL-MISSION-003-REPORT.md) e o [handover técnico para a AtlasDesk-AWS](docs/releases/MISSION-003-HANDOVER.md).
