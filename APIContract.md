@@ -293,6 +293,13 @@ Authorization
 
 Bearer API_KEY
 
+Envie `amount` como inteiro na menor unidade da moeda (mínimo de 50 unidades).
+O link dinâmico devolvido em `checkoutUrl` expira após 30 minutos.
+Se enviar `Idempotency-Key`, a API procura uma sessão pendente ou em processamento,
+ainda válida, com a mesma referência na Store. Uma divergência de montante, moeda
+ou e-mail devolve `409 CHECKOUT_SESSION_CONFLICT`. Este fluxo ainda não garante
+deduplicação de pedidos de criação concorrentes.
+
 Body
 
 {
@@ -332,6 +339,11 @@ GET
 
 /checkout/session/:id
 
+O campo `amount` representa o valor exibido na unidade principal da moeda,
+por exemplo `10.0` para dez euros e `1000` para mil ienes. Uma Store suspensa
+mantém o histórico da sessão, mas deixa de oferecer métodos e a tentativa de
+pagamento devolve `403 STORE_INACTIVE` para uma sessão ainda pagável.
+
 Response
 
 {
@@ -343,7 +355,7 @@ Response
 
         "storeName":"",
 
-        "amount":1000,
+        "amount":10.0,
 
         "currency":"EUR",
 
@@ -352,6 +364,10 @@ Response
     }
 
 }
+
+Links fixos ou reutilizáveis ainda dependem de persistência e resgate no backend.
+O endpoint de gestão `GET /payment-links` no momento devolve uma lista vazia.
+
 PAYMENT API
 
 POST

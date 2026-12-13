@@ -4,6 +4,12 @@ import prisma from '../../../core/prisma';
 import { executePayment } from '../../payments/services/payment.service';
 import { env } from '../../../core/env';
 import { resolveApiKey } from '../../../core/utils/api-key';
+import {
+  displayCheckoutAmount,
+  parseCheckoutAmount,
+  readCheckoutAmountMinor,
+  storeCheckoutAmount
+} from '../services/checkout-amount';
 
 const PAYMENT_LABELS: Record<string, string> = {
   card: 'Cartão',
@@ -56,11 +62,11 @@ export const createSession = async (req: Request, res: Response) => {
       });
     }
 
-    const amountMinor = Number(amount);
-    if (!Number.isFinite(amountMinor) || !Number.isInteger(amountMinor) || amountMinor < 50) {
+    const amountMinor = parseCheckoutAmount(amount);
+    if (amountMinor === null) {
       return res.status(400).json({
         success: false,
-        error: { code: 'INVALID_AMOUNT', message: 'O montante deve ser um inteiro em cêntimos (>= 50).' }
+        error: { code: 'INVALID_AMOUNT', message: 'O montante deve ser um inteiro seguro na menor unidade da moeda (>= 50).' }
       });
     }
 
@@ -74,12 +80,21 @@ export const createSession = async (req: Request, res: Response) => {
 
     const storeMeta = await prisma.store.findUnique({
       where: { id: keyRecord.store.id },
-      select: { routingRules: true }
+      select: { status: true, routingRules: true }
     });
-    const enabledPaymentMethods = extractEnabledPaymentMethods(storeMeta?.routingRules);
+    if (storeMeta?.status !== 'active') {
+      return res.status(403).json({
+        success: false,
+        error: { code: 'STORE_INACTIVE', message: 'A loja não está ativa para aceitar pagamentos.' }
+      });
+    }
+    const enabledPaymentMethods = extractEnabledPaymentMethods(storeMeta.routingRules);
 
     const idempotencyKey = String(req.headers['idempotency-key'] ?? '').trim();
-    const resolvedReference = String(reference ?? '').trim() || (idempotencyKey ? `IDEM-${idempotencyKey}` : `CHK-${Date.now()}`);
+    const sessionId = crypto.randomUUID();
+    const resolvedReference = String(reference ?? '').trim() || (idempotencyKey ? `IDEM-${idempotencyKey}` : `CHK-${sessionId}`);
+    const normalizedCustomerEmail =
+      typeof customerEmail === 'string' ? customerEmail.trim() || null : null;
 
     if (idempotencyKey) {
       const existing = await prisma.checkoutSession.findFirst({
@@ -92,6 +107,19 @@ export const createSession = async (req: Request, res: Response) => {
       });
 
       if (existing) {
+        if (
+          readCheckoutAmountMinor(existing.amount) !== amountMinor ||
+          existing.currency !== normalizedCurrency ||
+          existing.customerEmail !== normalizedCustomerEmail
+        ) {
+          return res.status(409).json({
+            success: false,
+            error: {
+              code: 'CHECKOUT_SESSION_CONFLICT',
+              message: 'A sessão existente tem moeda, montante ou cliente diferente.'
+            }
+          });
+        }
         return res.status(200).json({
           success: true,
           idempotent: true,
@@ -107,8 +135,6 @@ export const createSession = async (req: Request, res: Response) => {
       }
     }
 
-    const amountMajor = amountMinor / 100;
-    const sessionId = crypto.randomUUID();
     const checkoutBaseUrl = env.checkoutBaseUrl.replace(/\/+$/, '');
     const checkoutUrl = `${checkoutBaseUrl}/pay/${sessionId}`;
 
@@ -117,11 +143,11 @@ export const createSession = async (req: Request, res: Response) => {
         id: sessionId,
         merchantId: keyRecord.store.merchantId,
         storeId: keyRecord.store.id,
-        amount: amountMajor,
+        amount: storeCheckoutAmount(amountMinor),
         checkoutUrl,
         currency: normalizedCurrency,
         reference: resolvedReference,
-        customerEmail: typeof customerEmail === 'string' && customerEmail.trim() ? customerEmail.trim() : null,
+        customerEmail: normalizedCustomerEmail,
         metadata: metadata && typeof metadata === 'object' ? metadata : {},
         status: 'pending',
         expiresAt: new Date(Date.now() + 30 * 60 * 1000)
@@ -159,7 +185,7 @@ export const loadSession = async (req: Request, res: Response) => {
 
     const store = session.store;
     const routingRules = (store?.routingRules as Record<string, unknown>) || {};
-    const paymentMethods = extractEnabledPaymentMethods(routingRules);
+    const paymentMethods = store?.status === 'active' ? extractEnabledPaymentMethods(routingRules) : [];
 
     const config =
       routingRules._config && typeof routingRules._config === 'object'
@@ -176,7 +202,7 @@ export const loadSession = async (req: Request, res: Response) => {
         storeId: session.storeId,
         storeCode: store?.storeCode || null,
         storeName: store?.name || 'Store',
-        amount: Number(session.amount),
+        amount: displayCheckoutAmount(session.amount, session.currency),
         currency: session.currency,
         reference: session.reference,
         status: effectiveStatus,
@@ -240,6 +266,13 @@ export const initiatePayment = async (req: Request, res: Response) => {
       });
     }
 
+    if (session.store?.status !== 'active') {
+      return res.status(403).json({
+        success: false,
+        error: { code: 'STORE_INACTIVE', message: 'A loja não está ativa para aceitar pagamentos.' }
+      });
+    }
+
     const enabledMethods = extractEnabledPaymentMethods(session.store?.routingRules);
     if (!enabledMethods.some(m => m.code === normalizedMethod)) {
       return res.status(400).json({
@@ -252,9 +285,17 @@ export const initiatePayment = async (req: Request, res: Response) => {
     }
 
     const headerIdempotencyKey = String(req.headers['idempotency-key'] ?? '').trim();
+    const amountMinor = readCheckoutAmountMinor(session.amount);
+
+    if (parseCheckoutAmount(amountMinor) === null) {
+      return res.status(409).json({
+        success: false,
+        error: { code: 'CHECKOUT_AMOUNT_UNSUPPORTED', message: 'O montante desta sessão é inválido.' }
+      });
+    }
 
     const result = await executePayment({
-      amount: Math.round(Number(session.amount) * 100),
+      amount: amountMinor,
       currency: session.currency,
       paymentMethod: normalizedMethod,
       storeId: session.storeId,
