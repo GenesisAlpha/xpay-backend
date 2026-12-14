@@ -89,7 +89,7 @@ test('Fee Engine: Net = Gross - XPAY Fees, fees include provider cost', async ()
   /* No matching policy: zero fee */
   const noPolicy = await request(`/api/v1/commercial-exec001/admin/fee/calculate?merchantId=${merchant}&storeId=${store}&method=pix&currency=BRL&amount=100&flow=transaction`, admin);
   assert.equal(noPolicy.status, 200);
-  assert.equal(noPolicy.data.feeAmount, 0);
-  assert.equal(noPolicy.data.netAmount, 100);
-  assert.equal(noPolicy.data.feePolicyId, null);
+  assert.equal(noPolicy.body.data.feeAmount, 0);
+  assert.equal(noPolicy.body.data.netAmount, 100);
+  assert.equal(noPolicy.body.data.feePolicyId, null);
 });
