@@ -45,6 +45,7 @@ before(async () => {
   await prisma.$executeRaw`
     INSERT INTO commercial_plan_versions (code, version, name, billing_kind, feature_codes, published_at)
     VALUES ('STARTER', 1, 'Starter Plan', 'flat', '["checkout", "card"]', now())
+    ON CONFLICT (code, version) DO NOTHING
   `;
 
   server = app.listen(0, '127.0.0.1');
