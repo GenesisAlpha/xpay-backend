@@ -1,13 +1,13 @@
-import { Router } from 'express';
+﻿import { Router } from 'express';
 import { authMiddleware } from '../../middleware/auth.middleware';
 import Exec001CommercialService from './exec001-commercial.service';
 
 /**
- * Commercial Routes — XPAY commercial billing, licenses and communications.
+ * Commercial Routes â€” XPAY commercial billing, licenses and communications.
  *
  * Two route groups:
- *   /api/v1/commercial-exec001/merchant  — merchant-scoped (own licenses/orders)
- *   /api/v1/commercial-exec001/admin     — admin-scoped (all merchants)
+ *   /api/v1/commercial-exec001/merchant  â€” merchant-scoped (own licenses/orders)
+ *   /api/v1/commercial-exec001/admin     â€” admin-scoped (all merchants)
  */
 
 const router = Router();
@@ -15,7 +15,7 @@ const router = Router();
 router.use(authMiddleware);
 
 /* ---------------------------------------------------------------
- * Merchant-scoped routes
+ * Merchant-scoped route
  * --------------------------------------------------------------- */
 const merchantRouter = Router();
 
@@ -82,7 +82,7 @@ merchantRouter.post('/billing/orders/:id/declare-payment', async (req, res) => {
 router.use('/merchant', merchantRouter);
 
 /* ---------------------------------------------------------------
- * Admin-scoped routes
+ * Admin-scoped route
  * --------------------------------------------------------------- */
 const adminRouter = Router();
 
@@ -229,14 +229,14 @@ adminRouter.patch('/merchant-communications/:id/status', async (req, res) => {
 
 adminRouter.get('/fee/calculate', async (req, res) => {
   try {
-    const { merchant_id, store_id, route_id, method, currency, amount, flow } = req.query;
-    if (!merchant_id || !amount) {
-      return res.status(400).json({ success: false, error: { code: 'BAD_REQUEST', message: 'merchant_id and amount are required.' } });
+    const { merchantId, storeId, routeId, method, currency, amount, flow } = req.query;
+    if (!merchantId || !amount) {
+      return res.status(400).json({ success: false, error: { code: 'BAD_REQUEST', message: 'merchantId and amount are required.' } });
     }
     const result = await Exec001CommercialService.calculateFee({
-      merchant_id: String(merchant_id),
-      store_id: store_id ? String(store_id) : undefined,
-      route_id: route_id ? String(route_id) : undefined,
+      merchantId: String(merchantId),
+      storeId: storeId ? String(storeId) : undefined,
+      routeId: routeId ? String(routeId) : undefined,
       method: method ? String(method) : undefined,
       currency: currency ? String(currency) : undefined,
       amount: Number(amount),
@@ -251,3 +251,10 @@ adminRouter.get('/fee/calculate', async (req, res) => {
 router.use('/admin', adminRouter);
 
 export default router;
+
+
+
+
+
+
+

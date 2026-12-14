@@ -1,15 +1,16 @@
 # Stage 1: Build
-FROM node:20-slim AS builder
+FROM node:20-bookworm-slim AS builder
 WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
 COPY package*.json ./
 COPY prisma ./prisma/
-RUN npm ci
+RUN PRISMA_SKIP_POSTINSTALL_GENERATE=true npm ci --include=dev --no-audit --no-fund
 COPY . .
-RUN npx prisma generate
+RUN ./node_modules/.bin/prisma generate
 RUN npm run build
 
 # Stage 2: Production
-FROM node:20-slim
+FROM node:20-bookworm-slim
 WORKDIR /app
 # Prisma engine requirements
 RUN apt-get update && apt-get install -y openssl && rm -rf /var/lib/apt/lists/*

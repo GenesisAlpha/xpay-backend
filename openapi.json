@@ -1,0 +1,3077 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "XPAY API",
+    "version": "3.1.0",
+    "description": "Catálogo de rotas Express e contratos comentados. Status e schemas ausentes remetem ao handler indicado em x-source e ao docs/API-REFERENCE.md."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "paths": {
+    "/api/v1/api-keys/{id}": {
+      "delete": {
+        "operationId": "delete_api_v1_api_keys_id",
+        "summary": "DELETE /api/v1/api-keys/{id}",
+        "tags": [
+          "Developer"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/developer/routes/developer.routes.ts:45"
+      }
+    },
+    "/api/v1/gateway-vault/{id}": {
+      "delete": {
+        "operationId": "delete_api_v1_gateway_vault_id",
+        "summary": "DELETE /api/v1/gateway-vault/{id}",
+        "tags": [
+          "Developer"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/gateway/routes/gateway.routes.ts:13"
+      },
+      "get": {
+        "operationId": "get_api_v1_gateway_vault_id",
+        "summary": "GET /api/v1/gateway-vault/{id}",
+        "tags": [
+          "Developer"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/gateway/routes/gateway.routes.ts:7"
+      },
+      "patch": {
+        "operationId": "patch_api_v1_gateway_vault_id",
+        "summary": "PATCH /api/v1/gateway-vault/{id}",
+        "tags": [
+          "Developer"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/gateway/routes/gateway.routes.ts:11"
+      }
+    },
+    "/api/v1/payout-requests/{id}": {
+      "delete": {
+        "operationId": "delete_api_v1_payout_requests_id",
+        "summary": "DELETE /api/v1/payout-requests/{id}",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/payout-requests/routes/payout-requests.routes.ts:9"
+      }
+    },
+    "/api/v1/products/{id}": {
+      "delete": {
+        "operationId": "delete_api_v1_products_id",
+        "summary": "DELETE /api/v1/products/{id}",
+        "tags": [
+          "Commerce"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/commerce/routes/commerce.routes.ts:15"
+      }
+    },
+    "/api/v1/webhooks/{id}": {
+      "delete": {
+        "operationId": "delete_api_v1_webhooks_id",
+        "summary": "DELETE /api/v1/webhooks/{id}",
+        "tags": [
+          "Webhooks"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/developer/routes/developer.routes.ts:53"
+      },
+      "patch": {
+        "operationId": "patch_api_v1_webhooks_id",
+        "summary": "PATCH /api/v1/webhooks/{id}",
+        "tags": [
+          "Webhooks"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/developer/routes/developer.routes.ts:52"
+      },
+      "put": {
+        "operationId": "put_api_v1_webhooks_id",
+        "summary": "PUT /api/v1/webhooks/{id}",
+        "tags": [
+          "Webhooks"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/developer/routes/developer.routes.ts:51"
+      }
+    },
+    "/api/v1/webhooks/v2/{id}": {
+      "delete": {
+        "operationId": "delete_api_v1_webhooks_v2_id",
+        "summary": "DELETE /api/v1/webhooks/v2/{id}",
+        "tags": [
+          "Webhooks"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/store-control/routes/store-control.routes.ts:16"
+      },
+      "put": {
+        "operationId": "put_api_v1_webhooks_v2_id",
+        "summary": "PUT /api/v1/webhooks/v2/{id}",
+        "tags": [
+          "Webhooks"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/store-control/routes/store-control.routes.ts:14"
+      }
+    },
+    "/api/health": {
+      "get": {
+        "operationId": "get_api_health",
+        "summary": "Consultar disponibilidade da API e do banco",
+        "tags": [
+          "Health"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "API e banco disponíveis."
+          },
+          "503": {
+            "description": "API ativa com banco indisponível."
+          },
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/core/app.ts:161"
+      }
+    },
+    "/api/stripe/v1/payment_intents/{id}": {
+      "get": {
+        "operationId": "get_api_stripe_v1_payment_intents_id",
+        "summary": "GET /api/stripe/v1/payment_intents/{id}",
+        "tags": [
+          "Stripe-compatible"
+        ],
+        "security": [
+          {
+            "storeKey": []
+          },
+          {
+            "storeKeyBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/stripe-compat/routes/stripe-compat.routes.ts:7"
+      },
+      "post": {
+        "operationId": "post_api_stripe_v1_payment_intents_id",
+        "summary": "POST /api/stripe/v1/payment_intents/{id}",
+        "tags": [
+          "Stripe-compatible"
+        ],
+        "security": [
+          {
+            "storeKey": []
+          },
+          {
+            "storeKeyBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/stripe-compat/routes/stripe-compat.routes.ts:8"
+      }
+    },
+    "/api/v1/admin/commercial/audit": {
+      "get": {
+        "operationId": "get_api_v1_admin_commercial_audit",
+        "summary": "GET /api/v1/admin/commercial/audit",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/commercial/routes/commercial.routes.ts:130",
+        "x-required-role": "active platform administrator"
+      }
+    },
+    "/api/v1/admin/commercial/licenses": {
+      "get": {
+        "operationId": "get_api_v1_admin_commercial_licenses",
+        "summary": "GET /api/v1/admin/commercial/licenses",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/commercial/routes/commercial.routes.ts:114",
+        "x-required-role": "active platform administrator"
+      },
+      "post": {
+        "operationId": "post_api_v1_admin_commercial_licenses",
+        "summary": "POST /api/v1/admin/commercial/licenses",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/commercial/routes/commercial.routes.ts:119",
+        "x-required-role": "active platform administrator"
+      }
+    },
+    "/api/v1/admin/commercial/plans": {
+      "get": {
+        "operationId": "get_api_v1_admin_commercial_plans",
+        "summary": "GET /api/v1/admin/commercial/plans",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/commercial/routes/commercial.routes.ts:104",
+        "x-required-role": "active platform administrator"
+      },
+      "post": {
+        "operationId": "post_api_v1_admin_commercial_plans",
+        "summary": "POST /api/v1/admin/commercial/plans",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/commercial/routes/commercial.routes.ts:109",
+        "x-required-role": "active platform administrator"
+      }
+    },
+    "/api/v1/admin/gateways": {
+      "get": {
+        "operationId": "get_api_v1_admin_gateways",
+        "summary": "GET /api/v1/admin/gateways",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/admin/routes/admin.routes.ts:37",
+        "x-required-role": "active platform administrator"
+      }
+    },
+    "/api/v1/admin/health": {
+      "get": {
+        "operationId": "get_api_v1_admin_health",
+        "summary": "GET /api/v1/admin/health",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/admin/routes/admin.routes.ts:13",
+        "x-required-role": "active platform administrator"
+      }
+    },
+    "/api/v1/admin/kyc": {
+      "get": {
+        "operationId": "get_api_v1_admin_kyc",
+        "summary": "GET /api/v1/admin/kyc",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/admin/routes/admin.routes.ts:23",
+        "x-required-role": "active platform administrator"
+      }
+    },
+    "/api/v1/admin/merchants": {
+      "get": {
+        "operationId": "get_api_v1_admin_merchants",
+        "summary": "GET /api/v1/admin/merchants",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/admin/routes/admin.routes.ts:16",
+        "x-required-role": "active platform administrator"
+      }
+    },
+    "/api/v1/admin/merchants/{id}": {
+      "get": {
+        "operationId": "get_api_v1_admin_merchants_id",
+        "summary": "GET /api/v1/admin/merchants/{id}",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/admin/routes/admin.routes.ts:17",
+        "x-required-role": "active platform administrator"
+      },
+      "patch": {
+        "operationId": "patch_api_v1_admin_merchants_id",
+        "summary": "PATCH /api/v1/admin/merchants/{id}",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/admin/routes/admin.routes.ts:18",
+        "x-required-role": "active platform administrator"
+      }
+    },
+    "/api/v1/admin/overview": {
+      "get": {
+        "operationId": "get_api_v1_admin_overview",
+        "summary": "GET /api/v1/admin/overview",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/admin/routes/admin.routes.ts:11",
+        "x-required-role": "active platform administrator"
+      }
+    },
+    "/api/v1/admin/revenue": {
+      "get": {
+        "operationId": "get_api_v1_admin_revenue",
+        "summary": "GET /api/v1/admin/revenue",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/admin/routes/admin.routes.ts:12",
+        "x-required-role": "active platform administrator"
+      }
+    },
+    "/api/v1/admin/settlements": {
+      "get": {
+        "operationId": "get_api_v1_admin_settlements",
+        "summary": "GET /api/v1/admin/settlements",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/admin/routes/admin.routes.ts:33",
+        "x-required-role": "active platform administrator"
+      }
+    },
+    "/api/v1/admin/transactions": {
+      "get": {
+        "operationId": "get_api_v1_admin_transactions",
+        "summary": "GET /api/v1/admin/transactions",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/admin/routes/admin.routes.ts:28",
+        "x-required-role": "active platform administrator"
+      }
+    },
+    "/api/v1/admin/treasury/overview": {
+      "get": {
+        "operationId": "get_api_v1_admin_treasury_overview",
+        "summary": "GET /api/v1/admin/treasury/overview",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/admin/routes/admin.routes.ts:32",
+        "x-required-role": "active platform administrator"
+      }
+    },
+    "/api/v1/admin/wallets": {
+      "get": {
+        "operationId": "get_api_v1_admin_wallets",
+        "summary": "GET /api/v1/admin/wallets",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/admin/routes/admin.routes.ts:31",
+        "x-required-role": "active platform administrator"
+      }
+    },
+    "/api/v1/ai/status": {
+      "get": {
+        "operationId": "get_api_v1_ai_status",
+        "summary": "GET /api/v1/ai/status",
+        "tags": [
+          "XpIA"
+        ],
+        "security": [],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/ai/routes/ai.routes.ts:11"
+      }
+    },
+    "/api/v1/analytics/overview": {
+      "get": {
+        "operationId": "get_api_v1_analytics_overview",
+        "summary": "GET /api/v1/analytics/overview",
+        "tags": [
+          "Analytics"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/analytics/routes/analytics.routes.ts:4"
+      }
+    },
+    "/api/v1/api-keys": {
+      "get": {
+        "operationId": "get_api_v1_api_keys",
+        "summary": "GET /api/v1/api-keys",
+        "tags": [
+          "Developer"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/developer/routes/developer.routes.ts:41"
+      },
+      "post": {
+        "operationId": "post_api_v1_api_keys",
+        "summary": "POST /api/v1/api-keys",
+        "tags": [
+          "Developer"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/developer/routes/developer.routes.ts:42"
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "operationId": "get_api_v1_auth_me",
+        "summary": "GET /api/v1/auth/me",
+        "tags": [
+          "Auth"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/auth/routes/auth.routes.ts:15"
+      }
+    },
+    "/api/v1/checkout/session/{sessionId}": {
+      "get": {
+        "operationId": "get_api_v1_checkout_session_sessionid",
+        "summary": "Consultar sessão pública de checkout",
+        "description": "Retorna o estado, o valor de apresentação e os métodos disponíveis para a sessão.",
+        "tags": [
+          "Checkout"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sessão encontrada."
+          },
+          "404": {
+            "description": "Sessão indisponível."
+          },
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/checkout/routes/checkout.routes.ts:7"
+      }
+    },
+    "/api/v1/commercial/catalog-export": {
+      "get": {
+        "operationId": "get_api_v1_commercial_catalog_export",
+        "summary": "Exportar produtos do merchant em JSON",
+        "description": "Exige commerce.catalog-export na conta. Preços são strings decimais.",
+        "tags": [
+          "Commercial"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de produtos."
+          },
+          "403": {
+            "description": "Recurso indisponível para esta conta."
+          },
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/commercial/routes/commercial.routes.ts:94"
+      }
+    },
+    "/api/v1/commercial/entitlements": {
+      "get": {
+        "operationId": "get_api_v1_commercial_entitlements",
+        "summary": "Consultar licenças e recursos efetivos",
+        "description": "Aceita storeId opcional. Consulta de conta considera apenas licenças de merchant e o Free.",
+        "tags": [
+          "Commercial"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Recursos comerciais efetivos."
+          },
+          "400": {
+            "description": "Âmbito inválido."
+          },
+          "403": {
+            "description": "Conta ou Store indisponível."
+          },
+          "404": {
+            "description": "Store não encontrada."
+          },
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/commercial/routes/commercial.routes.ts:83"
+      }
+    },
+    "/api/v1/commercial/entitlements/{featureCode}": {
+      "get": {
+        "operationId": "get_api_v1_commercial_entitlements_featurecode",
+        "summary": "GET /api/v1/commercial/entitlements/{featureCode}",
+        "tags": [
+          "Commercial"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "featureCode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/commercial/routes/commercial.routes.ts:88"
+      }
+    },
+    "/api/v1/commercial/plans": {
+      "get": {
+        "operationId": "get_api_v1_commercial_plans",
+        "summary": "GET /api/v1/commercial/plans",
+        "tags": [
+          "Commercial"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/commercial/routes/commercial.routes.ts:77"
+      }
+    },
+    "/api/v1/customers": {
+      "get": {
+        "operationId": "get_api_v1_customers",
+        "summary": "GET /api/v1/customers",
+        "tags": [
+          "Commerce"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/commerce/routes/commerce.routes.ts:17"
+      }
+    },
+    "/api/v1/developer/stores/{storeId}/elements-config": {
+      "get": {
+        "operationId": "get_api_v1_developer_stores_storeid_elements_config",
+        "summary": "GET /api/v1/developer/stores/{storeId}/elements-config",
+        "tags": [
+          "Developer"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "storeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/developer/routes/developer.routes.ts:10"
+      }
+    },
+    "/api/v1/finance/fx-quotes": {
+      "get": {
+        "operationId": "get_api_v1_finance_fx_quotes",
+        "summary": "GET /api/v1/finance/fx-quotes",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/finance/routes/finance.routes.ts:14"
+      }
+    },
+    "/api/v1/finance/overview": {
+      "get": {
+        "operationId": "get_api_v1_finance_overview",
+        "summary": "GET /api/v1/finance/overview",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/finance/routes/finance.routes.ts:11"
+      }
+    },
+    "/api/v1/finance/releases": {
+      "get": {
+        "operationId": "get_api_v1_finance_releases",
+        "summary": "GET /api/v1/finance/releases",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/finance/routes/finance.routes.ts:13"
+      }
+    },
+    "/api/v1/finance/stores": {
+      "get": {
+        "operationId": "get_api_v1_finance_stores",
+        "summary": "GET /api/v1/finance/stores",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/finance/routes/finance.routes.ts:12"
+      }
+    },
+    "/api/v1/gateway-vault": {
+      "get": {
+        "operationId": "get_api_v1_gateway_vault",
+        "summary": "GET /api/v1/gateway-vault",
+        "tags": [
+          "Developer"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/gateway/routes/gateway.routes.ts:6"
+      },
+      "post": {
+        "operationId": "post_api_v1_gateway_vault",
+        "summary": "POST /api/v1/gateway-vault",
+        "tags": [
+          "Developer"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/gateway/routes/gateway.routes.ts:9"
+      }
+    },
+    "/api/v1/invoices": {
+      "get": {
+        "operationId": "get_api_v1_invoices",
+        "summary": "Listar invoices",
+        "description": "Placeholder que devolve uma lista vazia.",
+        "tags": [
+          "Commerce"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/commerce/routes/commerce.routes.ts:22"
+      }
+    },
+    "/api/v1/merchant/{merchantId}/stores": {
+      "get": {
+        "operationId": "get_api_v1_merchant_merchantid_stores",
+        "summary": "GET /api/v1/merchant/{merchantId}/stores",
+        "tags": [
+          "Merchant"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "merchantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/merchant/routes/merchant.routes.ts:17"
+      },
+      "post": {
+        "operationId": "post_api_v1_merchant_merchantid_stores",
+        "summary": "POST /api/v1/merchant/{merchantId}/stores",
+        "tags": [
+          "Merchant"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "merchantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/merchant/routes/merchant.routes.ts:18"
+      }
+    },
+    "/api/v1/merchant/profile": {
+      "get": {
+        "operationId": "get_api_v1_merchant_profile",
+        "summary": "GET /api/v1/merchant/profile",
+        "tags": [
+          "Merchant"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/merchant/routes/merchant.routes.ts:6"
+      }
+    },
+    "/api/v1/merchant/stores": {
+      "get": {
+        "operationId": "get_api_v1_merchant_stores",
+        "summary": "GET /api/v1/merchant/stores",
+        "tags": [
+          "Merchant"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/merchant/routes/merchant.routes.ts:9"
+      },
+      "post": {
+        "operationId": "post_api_v1_merchant_stores",
+        "summary": "POST /api/v1/merchant/stores",
+        "tags": [
+          "Merchant"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/merchant/routes/merchant.routes.ts:10"
+      }
+    },
+    "/api/v1/merchant/stores/{id}": {
+      "get": {
+        "operationId": "get_api_v1_merchant_stores_id",
+        "summary": "GET /api/v1/merchant/stores/{id}",
+        "tags": [
+          "Merchant"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/merchant/routes/merchant.routes.ts:11"
+      },
+      "put": {
+        "operationId": "put_api_v1_merchant_stores_id",
+        "summary": "PUT /api/v1/merchant/stores/{id}",
+        "tags": [
+          "Merchant"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/merchant/routes/merchant.routes.ts:12"
+      }
+    },
+    "/api/v1/observer/observations": {
+      "get": {
+        "operationId": "get_api_v1_observer_observations",
+        "summary": "Consultar observações sintéticas da Store",
+        "description": "storeId é obrigatório. Disponível com a flag do Observer demo.",
+        "tags": [
+          "Observer"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Observações demo."
+          },
+          "400": {
+            "description": "Store inválida."
+          },
+          "404": {
+            "description": "Store não encontrada."
+          },
+          "503": {
+            "description": "Demo desabilitada."
+          },
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/observer/observer.routes.ts:23"
+      }
+    },
+    "/api/v1/payment-links": {
+      "get": {
+        "operationId": "get_api_v1_payment_links",
+        "summary": "GET /api/v1/payment-links",
+        "tags": [
+          "Payment links"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/commerce/routes/commerce.routes.ts:19"
+      },
+      "post": {
+        "operationId": "post_api_v1_payment_links",
+        "summary": "POST /api/v1/payment-links",
+        "tags": [
+          "Payment links"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/commerce/routes/commerce.routes.ts:20"
+      }
+    },
+    "/api/v1/payment-links/{code}": {
+      "get": {
+        "operationId": "get_api_v1_payment_links_code",
+        "summary": "Consultar link público de pagamento",
+        "tags": [
+          "Payment links"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Link encontrado."
+          },
+          "404": {
+            "description": "Link indisponível."
+          },
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/commerce/routes/public-payment-links.routes.ts:5"
+      }
+    },
+    "/api/v1/payments/transactions/{id}": {
+      "get": {
+        "operationId": "get_api_v1_payments_transactions_id",
+        "summary": "GET /api/v1/payments/transactions/{id}",
+        "tags": [
+          "Payments"
+        ],
+        "security": [
+          {
+            "storeKey": []
+          },
+          {
+            "storeKeyBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/payments/routes/payments.routes.ts:12"
+      }
+    },
+    "/api/v1/payout-requests": {
+      "get": {
+        "operationId": "get_api_v1_payout_requests",
+        "summary": "GET /api/v1/payout-requests",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/payout-requests/routes/payout-requests.routes.ts:7"
+      },
+      "post": {
+        "operationId": "post_api_v1_payout_requests",
+        "summary": "POST /api/v1/payout-requests",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/payout-requests/routes/payout-requests.routes.ts:8"
+      }
+    },
+    "/api/v1/payout-requests/funding-options": {
+      "get": {
+        "operationId": "get_api_v1_payout_requests_funding_options",
+        "summary": "GET /api/v1/payout-requests/funding-options",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/payout-requests/routes/payout-requests.routes.ts:6"
+      }
+    },
+    "/api/v1/payout-statements": {
+      "get": {
+        "operationId": "get_api_v1_payout_statements",
+        "summary": "GET /api/v1/payout-statements",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/payout-statements/routes/payout-statements.routes.ts:9"
+      }
+    },
+    "/api/v1/products": {
+      "get": {
+        "operationId": "get_api_v1_products",
+        "summary": "GET /api/v1/products",
+        "tags": [
+          "Commerce"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/commerce/routes/commerce.routes.ts:13"
+      },
+      "post": {
+        "operationId": "post_api_v1_products",
+        "summary": "POST /api/v1/products",
+        "tags": [
+          "Commerce"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/commerce/routes/commerce.routes.ts:14"
+      }
+    },
+    "/api/v1/risk/kyc/status": {
+      "get": {
+        "operationId": "get_api_v1_risk_kyc_status",
+        "summary": "GET /api/v1/risk/kyc/status",
+        "tags": [
+          "Risk"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/risk/routes/risk.routes.ts:5"
+      }
+    },
+    "/api/v1/risk/profile": {
+      "get": {
+        "operationId": "get_api_v1_risk_profile",
+        "summary": "GET /api/v1/risk/profile",
+        "tags": [
+          "Risk"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/risk/routes/risk.routes.ts:4"
+      }
+    },
+    "/api/v1/store-control/stores": {
+      "get": {
+        "operationId": "get_api_v1_store_control_stores",
+        "summary": "GET /api/v1/store-control/stores",
+        "tags": [
+          "Stores"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/store-control/routes/store-control.routes.ts:6"
+      }
+    },
+    "/api/v1/stores": {
+      "get": {
+        "operationId": "get_api_v1_stores",
+        "summary": "GET /api/v1/stores",
+        "tags": [
+          "Stores"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/commerce/routes/commerce.routes.ts:11"
+      }
+    },
+    "/api/v1/stores/{storeId}/integration": {
+      "get": {
+        "operationId": "get_api_v1_stores_storeid_integration",
+        "summary": "GET /api/v1/stores/{storeId}/integration",
+        "tags": [
+          "Stores"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "storeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/store-control/routes/store-control.routes.ts:7"
+      }
+    },
+    "/api/v1/stores/{storeId}/payment-methods": {
+      "get": {
+        "operationId": "get_api_v1_stores_storeid_payment_methods",
+        "summary": "GET /api/v1/stores/{storeId}/payment-methods",
+        "tags": [
+          "Stores"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "storeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/store-control/routes/store-control.routes.ts:9"
+      }
+    },
+    "/api/v1/stores/{storeId}/routing-preview": {
+      "get": {
+        "operationId": "get_api_v1_stores_storeid_routing_preview",
+        "summary": "Simular routing de checkout",
+        "description": "Explica a elegibilidade no escopo da Store. A simulação não inicia pagamentos.",
+        "tags": [
+          "Stores"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "storeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/store-control/routes/store-control.routes.ts:8"
+      }
+    },
+    "/api/v1/subscriptions": {
+      "get": {
+        "operationId": "get_api_v1_subscriptions",
+        "summary": "Listar subscriptions",
+        "description": "Placeholder que devolve uma lista vazia.",
+        "tags": [
+          "Commerce"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/commerce/routes/commerce.routes.ts:23"
+      }
+    },
+    "/api/v1/transactions": {
+      "get": {
+        "operationId": "get_api_v1_transactions",
+        "summary": "GET /api/v1/transactions",
+        "tags": [
+          "Transactions"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/transactions/routes/transactions.routes.ts:9"
+      }
+    },
+    "/api/v1/transactions/{id}": {
+      "get": {
+        "operationId": "get_api_v1_transactions_id",
+        "summary": "GET /api/v1/transactions/{id}",
+        "tags": [
+          "Transactions"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/transactions/routes/transactions.routes.ts:13"
+      }
+    },
+    "/api/v1/transactions/stats": {
+      "get": {
+        "operationId": "get_api_v1_transactions_stats",
+        "summary": "GET /api/v1/transactions/stats",
+        "tags": [
+          "Transactions"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/transactions/routes/transactions.routes.ts:11"
+      }
+    },
+    "/api/v1/treasury/overview": {
+      "get": {
+        "operationId": "get_api_v1_treasury_overview",
+        "summary": "GET /api/v1/treasury/overview",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/treasury/routes/treasury.routes.ts:7"
+      }
+    },
+    "/api/v1/wallets": {
+      "get": {
+        "operationId": "get_api_v1_wallets",
+        "summary": "GET /api/v1/wallets",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/wallet/routes/wallet.routes.ts:4"
+      }
+    },
+    "/api/v1/wallets/deposits": {
+      "get": {
+        "operationId": "get_api_v1_wallets_deposits",
+        "summary": "GET /api/v1/wallets/deposits",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/wallet/routes/wallet.routes.ts:7"
+      }
+    },
+    "/api/v1/wallets/movements": {
+      "get": {
+        "operationId": "get_api_v1_wallets_movements",
+        "summary": "GET /api/v1/wallets/movements",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/wallet/routes/wallet.routes.ts:5"
+      }
+    },
+    "/api/v1/wallets/payouts": {
+      "get": {
+        "operationId": "get_api_v1_wallets_payouts",
+        "summary": "GET /api/v1/wallets/payouts",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/wallet/routes/wallet.routes.ts:6"
+      }
+    },
+    "/api/v1/wallets/treasury/overview": {
+      "get": {
+        "operationId": "get_api_v1_wallets_treasury_overview",
+        "summary": "GET /api/v1/wallets/treasury/overview",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/wallet/routes/wallet.routes.ts:8"
+      }
+    },
+    "/api/v1/webhooks": {
+      "get": {
+        "operationId": "get_api_v1_webhooks",
+        "summary": "GET /api/v1/webhooks",
+        "tags": [
+          "Webhooks"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/developer/routes/developer.routes.ts:47"
+      },
+      "post": {
+        "operationId": "post_api_v1_webhooks",
+        "summary": "POST /api/v1/webhooks",
+        "tags": [
+          "Webhooks"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/developer/routes/developer.routes.ts:48"
+      }
+    },
+    "/api/v1/webhooks/v2": {
+      "get": {
+        "operationId": "get_api_v1_webhooks_v2",
+        "summary": "GET /api/v1/webhooks/v2",
+        "tags": [
+          "Webhooks"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/store-control/routes/store-control.routes.ts:12"
+      },
+      "post": {
+        "operationId": "post_api_v1_webhooks_v2",
+        "summary": "POST /api/v1/webhooks/v2",
+        "tags": [
+          "Webhooks"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/store-control/routes/store-control.routes.ts:13"
+      }
+    },
+    "/api/v1/admin/commercial/licenses/{id}/status": {
+      "patch": {
+        "operationId": "patch_api_v1_admin_commercial_licenses_id_status",
+        "summary": "PATCH /api/v1/admin/commercial/licenses/{id}/status",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/commercial/routes/commercial.routes.ts:124",
+        "x-required-role": "active platform administrator"
+      }
+    },
+    "/api/v1/admin/stores/{id}": {
+      "patch": {
+        "operationId": "patch_api_v1_admin_stores_id",
+        "summary": "PATCH /api/v1/admin/stores/{id}",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/admin/routes/admin.routes.ts:20",
+        "x-required-role": "active platform administrator"
+      }
+    },
+    "/api/v1/payment-links/{id}": {
+      "patch": {
+        "operationId": "patch_api_v1_payment_links_id",
+        "summary": "PATCH /api/v1/payment-links/{id}",
+        "tags": [
+          "Payment links"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/commerce/routes/commerce.routes.ts:21"
+      }
+    },
+    "/api/stripe/v1/payment_intents": {
+      "post": {
+        "operationId": "post_api_stripe_v1_payment_intents",
+        "summary": "POST /api/stripe/v1/payment_intents",
+        "tags": [
+          "Stripe-compatible"
+        ],
+        "security": [
+          {
+            "storeKey": []
+          },
+          {
+            "storeKeyBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/stripe-compat/routes/stripe-compat.routes.ts:6"
+      }
+    },
+    "/api/stripe/v1/payment_intents/{id}/cancel": {
+      "post": {
+        "operationId": "post_api_stripe_v1_payment_intents_id_cancel",
+        "summary": "POST /api/stripe/v1/payment_intents/{id}/cancel",
+        "tags": [
+          "Stripe-compatible"
+        ],
+        "security": [
+          {
+            "storeKey": []
+          },
+          {
+            "storeKeyBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/stripe-compat/routes/stripe-compat.routes.ts:9"
+      }
+    },
+    "/api/stripe/v1/payment_intents/{id}/capture": {
+      "post": {
+        "operationId": "post_api_stripe_v1_payment_intents_id_capture",
+        "summary": "POST /api/stripe/v1/payment_intents/{id}/capture",
+        "tags": [
+          "Stripe-compatible"
+        ],
+        "security": [
+          {
+            "storeKey": []
+          },
+          {
+            "storeKeyBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/stripe-compat/routes/stripe-compat.routes.ts:10"
+      }
+    },
+    "/api/stripe/v1/refunds": {
+      "post": {
+        "operationId": "post_api_stripe_v1_refunds",
+        "summary": "POST /api/stripe/v1/refunds",
+        "tags": [
+          "Stripe-compatible"
+        ],
+        "security": [
+          {
+            "storeKey": []
+          },
+          {
+            "storeKeyBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/stripe-compat/routes/stripe-compat.routes.ts:11"
+      }
+    },
+    "/api/v1/admin/keys/generate": {
+      "post": {
+        "operationId": "post_api_v1_admin_keys_generate",
+        "summary": "POST /api/v1/admin/keys/generate",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/admin/routes/admin.routes.ts:40",
+        "x-required-role": "active platform administrator"
+      }
+    },
+    "/api/v1/admin/kyc/{id}/approved": {
+      "post": {
+        "operationId": "post_api_v1_admin_kyc_id_approved",
+        "summary": "POST /api/v1/admin/kyc/{id}/approved",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/admin/routes/admin.routes.ts:24",
+        "x-required-role": "active platform administrator"
+      }
+    },
+    "/api/v1/admin/kyc/{id}/rejected": {
+      "post": {
+        "operationId": "post_api_v1_admin_kyc_id_rejected",
+        "summary": "POST /api/v1/admin/kyc/{id}/rejected",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/admin/routes/admin.routes.ts:25",
+        "x-required-role": "active platform administrator"
+      }
+    },
+    "/api/v1/admin/merchants/{id}/status": {
+      "post": {
+        "operationId": "post_api_v1_admin_merchants_id_status",
+        "summary": "POST /api/v1/admin/merchants/{id}/status",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/admin/routes/admin.routes.ts:19",
+        "x-required-role": "active platform administrator"
+      }
+    },
+    "/api/v1/admin/settlements/release": {
+      "post": {
+        "operationId": "post_api_v1_admin_settlements_release",
+        "summary": "POST /api/v1/admin/settlements/release",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/admin/routes/admin.routes.ts:34",
+        "x-required-role": "active platform administrator"
+      }
+    },
+    "/api/v1/ai/chat": {
+      "post": {
+        "operationId": "post_api_v1_ai_chat",
+        "summary": "POST /api/v1/ai/chat",
+        "tags": [
+          "XpIA"
+        ],
+        "security": [],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/ai/routes/ai.routes.ts:12"
+      }
+    },
+    "/api/v1/api-keys/{id}/reveal": {
+      "post": {
+        "operationId": "post_api_v1_api_keys_id_reveal",
+        "summary": "POST /api/v1/api-keys/{id}/reveal",
+        "tags": [
+          "Developer"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/developer/routes/developer.routes.ts:43"
+      }
+    },
+    "/api/v1/api-keys/{id}/rotate": {
+      "post": {
+        "operationId": "post_api_v1_api_keys_id_rotate",
+        "summary": "POST /api/v1/api-keys/{id}/rotate",
+        "tags": [
+          "Developer"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/developer/routes/developer.routes.ts:44"
+      }
+    },
+    "/api/v1/auth/change-password": {
+      "post": {
+        "operationId": "post_api_v1_auth_change_password",
+        "summary": "POST /api/v1/auth/change-password",
+        "tags": [
+          "Auth"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/auth/routes/auth.routes.ts:13"
+      }
+    },
+    "/api/v1/auth/forgot": {
+      "post": {
+        "operationId": "post_api_v1_auth_forgot",
+        "summary": "POST /api/v1/auth/forgot",
+        "tags": [
+          "Auth"
+        ],
+        "security": [],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/auth/routes/auth.routes.ts:11"
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "operationId": "post_api_v1_auth_login",
+        "summary": "Iniciar sessão de merchant ativo",
+        "description": "Recebe email e password. A resposta retorna data.token e data.merchant.",
+        "tags": [
+          "Auth"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Sessão criada."
+          },
+          "401": {
+            "description": "Credenciais inválidas ou conta indisponível."
+          },
+          "429": {
+            "description": "Limite de requisições."
+          },
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/auth/routes/auth.routes.ts:8"
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "post_api_v1_auth_logout",
+        "summary": "POST /api/v1/auth/logout",
+        "tags": [
+          "Auth"
+        ],
+        "security": [],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/auth/routes/auth.routes.ts:14"
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "operationId": "post_api_v1_auth_refresh",
+        "summary": "Renovar JWT vigente",
+        "description": "Recebe refreshToken com o JWT vigente da sessão.",
+        "tags": [
+          "Auth"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "JWT renovado."
+          },
+          "401": {
+            "description": "Sessão indisponível."
+          },
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/auth/routes/auth.routes.ts:10"
+      }
+    },
+    "/api/v1/auth/register": {
+      "post": {
+        "operationId": "post_api_v1_auth_register",
+        "summary": "Registrar merchant e wallet inicial",
+        "description": "Recebe email, name, password e companyName opcional.",
+        "tags": [
+          "Auth"
+        ],
+        "security": [],
+        "responses": {
+          "201": {
+            "description": "Merchant registrado."
+          },
+          "400": {
+            "description": "Dados inválidos ou e-mail indisponível."
+          },
+          "429": {
+            "description": "Limite de requisições."
+          },
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/auth/routes/auth.routes.ts:9"
+      }
+    },
+    "/api/v1/auth/reset": {
+      "post": {
+        "operationId": "post_api_v1_auth_reset",
+        "summary": "POST /api/v1/auth/reset",
+        "tags": [
+          "Auth"
+        ],
+        "security": [],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/auth/routes/auth.routes.ts:12"
+      }
+    },
+    "/api/v1/checkout/initiate": {
+      "post": {
+        "operationId": "post_api_v1_checkout_initiate",
+        "summary": "Iniciar pagamento de uma sessão",
+        "description": "Recebe sessionId e paymentMethod. A sessão persistida determina montante e Store.",
+        "tags": [
+          "Checkout"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Ação de pagamento devolvida."
+          },
+          "400": {
+            "description": "Parâmetros ou método inválidos."
+          },
+          "404": {
+            "description": "Sessão ausente."
+          },
+          "409": {
+            "description": "Conflito de estado."
+          },
+          "410": {
+            "description": "Sessão expirada."
+          },
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/checkout/routes/checkout.routes.ts:8"
+      }
+    },
+    "/api/v1/checkout/session": {
+      "post": {
+        "operationId": "post_api_v1_checkout_session",
+        "summary": "Criar sessão da Store",
+        "description": "O campo amount usa unidade monetária mínima inteira. Idempotency-Key é escopado à Store e ambiente. A sessão mantém-se após expiração. Armazene a checkoutUrl retornada no servidor.",
+        "tags": [
+          "Checkout"
+        ],
+        "security": [
+          {
+            "storeKey": []
+          },
+          {
+            "storeKeyBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Repetição idempotente."
+          },
+          "201": {
+            "description": "Sessão criada."
+          },
+          "400": {
+            "description": "Valor, moeda ou parâmetros inválidos."
+          },
+          "401": {
+            "description": "Chave da Store inválida."
+          },
+          "403": {
+            "description": "Store indisponível."
+          },
+          "409": {
+            "description": "Conflito de idempotência."
+          },
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/checkout/routes/checkout.routes.ts:6"
+      }
+    },
+    "/api/v1/observer/import": {
+      "post": {
+        "operationId": "post_api_v1_observer_import",
+        "summary": "Importar observações sintéticas de CSV",
+        "description": "Recebe storeId e csv. Disponível com a flag do Observer demo.",
+        "tags": [
+          "Observer"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Nenhuma observação nova."
+          },
+          "201": {
+            "description": "Importação persistida."
+          },
+          "400": {
+            "description": "Dados inválidos."
+          },
+          "404": {
+            "description": "Store indisponível."
+          },
+          "409": {
+            "description": "Conflito ou capacidade."
+          },
+          "503": {
+            "description": "Demo desabilitada."
+          },
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/observer/observer.routes.ts:47"
+      }
+    },
+    "/api/v1/payment-links/{code}/redeem": {
+      "post": {
+        "operationId": "post_api_v1_payment_links_code_redeem",
+        "summary": "Resgatar link para criar sessão de checkout",
+        "description": "O servidor aplica moeda, montante e limites do link. Idempotency-Key identifica a repetição de um resgate.",
+        "tags": [
+          "Payment links"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Repetição idempotente."
+          },
+          "201": {
+            "description": "Sessão criada."
+          },
+          "400": {
+            "description": "Requisição inválida."
+          },
+          "404": {
+            "description": "Link indisponível."
+          },
+          "409": {
+            "description": "Conflito de resgate."
+          },
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/commerce/routes/public-payment-links.routes.ts:6"
+      }
+    },
+    "/api/v1/payments/charge": {
+      "post": {
+        "operationId": "post_api_v1_payments_charge",
+        "summary": "POST /api/v1/payments/charge",
+        "tags": [
+          "Payments"
+        ],
+        "security": [
+          {
+            "storeKey": []
+          },
+          {
+            "storeKeyBearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/payments/routes/payments.routes.ts:9"
+      }
+    },
+    "/api/v1/payments/webhooks/stripe": {
+      "post": {
+        "operationId": "post_api_v1_payments_webhooks_stripe",
+        "summary": "Receber evento Stripe assinado",
+        "description": "O corpo original da requisição faz parte da assinatura.",
+        "tags": [
+          "Webhooks"
+        ],
+        "security": [
+          {
+            "stripeSignature": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Evento recebido ou ignorado pelo handler."
+          },
+          "400": {
+            "description": "Assinatura ou evento inválido."
+          },
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/core/app.ts:98"
+      }
+    },
+    "/api/v1/payout-requests/{id}/request-manager": {
+      "post": {
+        "operationId": "post_api_v1_payout_requests_id_request_manager",
+        "summary": "POST /api/v1/payout-requests/{id}/request-manager",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/payout-requests/routes/payout-requests.routes.ts:10"
+      }
+    },
+    "/api/v1/webhooks/{id}/reveal": {
+      "post": {
+        "operationId": "post_api_v1_webhooks_id_reveal",
+        "summary": "POST /api/v1/webhooks/{id}/reveal",
+        "tags": [
+          "Webhooks"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/developer/routes/developer.routes.ts:49"
+      }
+    },
+    "/api/v1/webhooks/{id}/rotate-secret": {
+      "post": {
+        "operationId": "post_api_v1_webhooks_id_rotate_secret",
+        "summary": "POST /api/v1/webhooks/{id}/rotate-secret",
+        "tags": [
+          "Webhooks"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/developer/routes/developer.routes.ts:50"
+      }
+    },
+    "/api/v1/webhooks/v2/{id}/reveal": {
+      "post": {
+        "operationId": "post_api_v1_webhooks_v2_id_reveal",
+        "summary": "POST /api/v1/webhooks/v2/{id}/reveal",
+        "tags": [
+          "Webhooks"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/store-control/routes/store-control.routes.ts:15"
+      }
+    },
+    "/api/v1/merchant/stores/{id}/checkout-branding": {
+      "put": {
+        "operationId": "put_api_v1_merchant_stores_id_checkout_branding",
+        "summary": "PUT /api/v1/merchant/stores/{id}/checkout-branding",
+        "tags": [
+          "Merchant"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/merchant/routes/merchant.routes.ts:13"
+      }
+    },
+    "/api/v1/stores/{storeId}/payment-methods/{methodId}": {
+      "put": {
+        "operationId": "put_api_v1_stores_storeid_payment_methods_methodid",
+        "summary": "PUT /api/v1/stores/{storeId}/payment-methods/{methodId}",
+        "tags": [
+          "Stores"
+        ],
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "storeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "methodId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Resposta conforme o handler registrado."
+          }
+        },
+        "x-source": "src/modules/store-control/routes/store-control.routes.ts:10"
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "merchantBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      },
+      "storeKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-api-key"
+      },
+      "storeKeyBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Chave da Store em Authorization."
+      },
+      "stripeSignature": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Stripe-Signature"
+      }
+    }
+  }
+}

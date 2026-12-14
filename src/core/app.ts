@@ -27,13 +27,16 @@ import riskRoutes from '../modules/risk/routes/risk.routes';
 import merchantRoutes from '../modules/merchant/routes/merchant.routes';
 import gatewayRoutes from '../modules/gateway/routes/gateway.routes';
 import commerceRoutes from '../modules/commerce/routes/commerce.routes';
+import publicPaymentLinkRoutes from '../modules/commerce/routes/public-payment-links.routes';
 import developerRoutes from '../modules/developer/routes/developer.routes';
 import adminRoutes from '../modules/admin/routes/admin.routes';
+import commercialRoutes, { adminCommercialRoutes } from '../modules/commercial/routes/commercial.routes';
 import stripeCompatRoutes from '../modules/stripe-compat/routes/stripe-compat.routes';
 import payoutRequestsRoutes from '../modules/payout-requests/routes/payout-requests.routes';
 import storeControlRoutes from '../modules/store-control/routes/store-control.routes';
 import controlPlaneRoutes from '../modules/control-plane/control-plane.routes';
 import commercialExec001Routes from '../modules/commercial/exec001-commercial.routes';
+import observerRoutes from '../modules/observer/observer.routes';
 
 import { authMiddleware } from '../middleware/auth.middleware';
 import { csrfProtection } from '../middleware/csrf.middleware';
@@ -117,7 +120,8 @@ app.use((req, res, next) => {
   res.on('finish', () => {
     logger.info('http_request', {
       method: req.method,
-      path: req.originalUrl,
+      // Log matched templates only. Query strings and dynamic URL segments can contain secrets.
+      path: typeof req.route?.path === 'string' ? req.route.path : 'unmatched',
       status: res.statusCode,
       durationMs: Date.now() - startedAt
     });
@@ -197,6 +201,7 @@ app.get('/api/health', async (req, res) => {
 
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/checkout', checkoutRateLimiter, checkoutRoutes);
+app.use('/api/v1/payment-links', checkoutRateLimiter, publicPaymentLinkRoutes);
 app.use('/api/v1/payments', paymentsRateLimiter, paymentRoutes);
 
 /*
@@ -243,6 +248,9 @@ api.use('/payout-statements', payoutStatementRoutes);
 api.use('/payout-requests', payoutRequestsRoutes);
 api.use('/risk', riskRoutes);
 api.use('/treasury', treasuryRoutes);
+api.use('/commercial', commercialRoutes);
+api.use('/observer', observerRoutes);
+api.use('/admin/commercial', adminCommercialRoutes);
 
 api.use('/', commerceRoutes);
 api.use('/', developerRoutes);

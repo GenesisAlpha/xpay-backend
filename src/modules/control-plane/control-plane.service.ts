@@ -1,10 +1,10 @@
-import prisma from '../../core/prisma';
+﻿import prisma from '../../core/prisma';
 import { AuthRequest } from '../../middleware/auth.middleware';
 import { requireAdmin } from '../../middleware/auth.middleware';
 import { Response } from 'express';
 
 /**
- * Control Plane Service — XPAY administrative control plane.
+ * Control Plane Service â€” XPAY administrative control plane.
  *
  * Implements ADR-0003: provider accounts, observer requests, routing studio,
  * fee policies, license scopes. All operations are admin-scoped and additive.
@@ -16,8 +16,8 @@ export class ControlPlaneService {
    * --------------------------------------------------------------- */
 
   static async listProviderAccounts(req: AuthRequest) {
-    const accounts = await prisma.provider_accounts.findMany({
-      orderBy: { created_at: 'desc' },
+    const accounts = await prisma.providerAccount.findMany({
+      orderBy: { createdAt: 'desc' },
       select: {
         id: true,
         alias: true,
@@ -28,8 +28,8 @@ export class ControlPlaneService {
         status: true,
         capabilities: true,
         connection_tested_at: true,
-        created_at: true,
-        updated_at: true
+        createdAt: true,
+        updatedAt: true
         // credential_ref intentionally excluded from list
       }
     });
@@ -52,12 +52,12 @@ export class ControlPlaneService {
       return { success: false, error: { code: 'BAD_REQUEST', message: 'alias, legal_owner, geography and credential_ref are required.' } };
     }
 
-    const existing = await prisma.provider_accounts.findUnique({ where: { alias } });
+    const existing = await prisma.providerAccount.findUnique({ where: { alias } });
     if (existing) {
       return { success: false, error: { code: 'CONFLICT', message: 'Provider account alias already exists.' } };
     }
 
-    const account = await prisma.provider_accounts.create({
+    const account = await prisma.providerAccount.create({
       data: {
         alias,
         provider,
@@ -70,7 +70,7 @@ export class ControlPlaneService {
       },
       select: {
         id: true, alias: true, provider: true, legal_owner: true, geography: true,
-        environment: true, status: true, capabilities: true, created_at: true
+        environment: true, status: true, capabilities: true, createdAt: true
       }
     });
     return { success: true, data: account };
@@ -78,18 +78,18 @@ export class ControlPlaneService {
 
   static async updateProviderAccount(req: AuthRequest, accountId: string, body: any) {
     const { status, capabilities, geography, legal_owner } = body;
-    const account = await prisma.provider_accounts.update({
+    const account = await prisma.providerAccount.update({
       where: { id: accountId },
       data: {
         ...(status !== undefined ? { status } : {}),
         ...(capabilities !== undefined ? { capabilities } : {}),
         ...(geography !== undefined ? { geography } : {}),
         ...(legal_owner !== undefined ? { legal_owner } : {}),
-        updated_at: new Date()
+        updatedAt: new Date()
       },
       select: {
         id: true, alias: true, provider: true, legal_owner: true, geography: true,
-        environment: true, status: true, capabilities: true, updated_at: true
+        environment: true, status: true, capabilities: true, updatedAt: true
       }
     });
     return { success: true, data: account };
@@ -100,24 +100,24 @@ export class ControlPlaneService {
    * --------------------------------------------------------------- */
 
   static async listObserverRequests(req: AuthRequest) {
-    const requests = await prisma.observer_requests.findMany({
+    const requests = await prisma.observerRequest.findMany({
       include: {
         merchant: { select: { id: true, email: true, tier: true } },
         store: { select: { id: true, storeCode: true, name: true } },
         reviewer: { select: { id: true, email: true } }
       },
-      orderBy: { created_at: 'desc' }
+      orderBy: { createdAt: 'desc' }
     });
     return { success: true, data: requests };
   }
 
   static async createObserverRequest(req: AuthRequest, body: any) {
     const {
-      store_id,
-      stripe_account_id,
-      webhook_secret_ref,
-      observer_merchant_email,
-      store_code,
+      storeId,
+      stripeAccountId,
+      webhookSecretRef,
+      observerMerchantEmail,
+      storeCode,
       reason
     } = body;
 
@@ -126,17 +126,17 @@ export class ControlPlaneService {
       return { success: false, error: { code: 'UNAUTHORIZED', message: 'Merchant not authenticated.' } };
     }
 
-    const request = await prisma.observer_requests.create({
+    const request = await prisma.observerRequest.create({
       data: {
-        merchant_id: merchantId,
-        store_id: store_id || null,
-        requested_by: merchantId,
+        merchantId: merchantId,
+        storeId: storeId || null,
+        requestedBy: merchantId,
         status: 'requested',
         reason: reason || null,
-        stripe_account_id: stripe_account_id || null,
-        webhook_secret_ref: webhook_secret_ref || null,
-        observer_merchant_email: observer_merchant_email || null,
-        store_code: store_code || null
+        stripeAccountId: stripeAccountId || null,
+        webhookSecretRef: webhookSecretRef || null,
+        observerMerchantEmail: observerMerchantEmail || null,
+        storeCode: storeCode || null
       },
       include: {
         merchant: { select: { id: true, email: true } },
@@ -150,14 +150,14 @@ export class ControlPlaneService {
     const { status, reason } = body;
     const reviewerId = (req as AuthRequest).merchantId || (req as any).user?.id;
 
-    const request = await prisma.observer_requests.update({
+    const request = await prisma.observerRequest.update({
       where: { id: requestId },
       data: {
         status,
         reason: reason || null,
-        reviewed_by: reviewerId,
-        reviewed_at: new Date(),
-        updated_at: new Date()
+        reviewedBy: reviewerId,
+        reviewedAt: new Date(),
+        updatedAt: new Date()
       },
       include: {
         merchant: { select: { id: true, email: true } },
@@ -173,15 +173,15 @@ export class ControlPlaneService {
    * --------------------------------------------------------------- */
 
   static async listRoutes(req: AuthRequest) {
-    const routes = await prisma.routes.findMany({
+    const route = await prisma.route.findMany({
       include: {
         _count: {
-          select: { route_versions: true, route_grants: true }
+          select: { routeVersions: true, routeGrants: true }
         }
       },
-      orderBy: { created_at: 'desc' }
+      orderBy: { createdAt: 'desc' }
     });
-    return { success: true, data: routes };
+    return { success: true, data: route };
   }
 
   static async createRoute(req: AuthRequest, body: any) {
@@ -189,7 +189,7 @@ export class ControlPlaneService {
     if (!alias || !name) {
       return { success: false, error: { code: 'BAD_REQUEST', message: 'alias and name are required.' } };
     }
-    const route = await prisma.routes.create({
+    const route = await prisma.route.create({
       data: { alias, name, description: description || null, status: 'draft' }
     });
     return { success: true, data: route };
@@ -197,9 +197,9 @@ export class ControlPlaneService {
 
   static async updateRouteStatus(req: AuthRequest, routeId: string, body: any) {
     const { status } = body;
-    const route = await prisma.routes.update({
+    const route = await prisma.route.update({
       where: { id: routeId },
-      data: { status, updated_at: new Date() }
+      data: { status, updatedAt: new Date() }
     });
     return { success: true, data: route };
   }
@@ -209,11 +209,11 @@ export class ControlPlaneService {
    * --------------------------------------------------------------- */
 
   static async listRouteVersions(req: AuthRequest, routeId: string) {
-    const versions = await prisma.route_versions.findMany({
-      where: { route_id: routeId },
+    const versions = await prisma.routeVersion.findMany({
+      where: { routeId: routeId },
       include: {
-        route_targets: {
-          include: { provider_account: { select: { id: true, alias: true, provider: true, status: true } } }
+        routeTargets: {
+          include: { providerAccount: { select: { id: true, alias: true, provider: true, status: true } } }
         }
       },
       orderBy: { version: 'desc' }
@@ -223,39 +223,39 @@ export class ControlPlaneService {
 
   static async createRouteVersion(req: AuthRequest, body: any) {
     const {
-      route_id,
+      routeId,
       version,
-      eligible_accounts = [],
+      eligibleAccounts = [],
       priority = 0,
       weight = 0,
       thresholds = {},
       methods = [],
       currencies = [],
-      settlement_constraints = {},
-      risk_constraints = {},
-      is_default = false
+      settlementConstraints = {},
+      riskConstraints = {},
+      isDefault = false
     } = body;
 
-    if (!route_id || version === undefined) {
-      return { success: false, error: { code: 'BAD_REQUEST', message: 'route_id and version are required.' } };
+    if (!routeId || version === undefined) {
+      return { success: false, error: { code: 'BAD_REQUEST', message: 'routeId and version are required.' } };
     }
 
-    const routeVersion = await prisma.route_versions.create({
+    const routeVersions = await prisma.routeVersion.create({
       data: {
-        route_id,
+        routeId,
         version,
-        eligible_accounts,
+        eligibleAccounts,
         priority,
         weight,
         thresholds,
         methods,
         currencies,
-        settlement_constraints,
-        risk_constraints,
-        is_default
+        settlementConstraints,
+        riskConstraints,
+        isDefault
       }
     });
-    return { success: true, data: routeVersion };
+    return { success: true, data: routeVersions };
   }
 
   /* ---------------------------------------------------------------
@@ -263,42 +263,42 @@ export class ControlPlaneService {
    * --------------------------------------------------------------- */
 
   static async listRouteGrants(req: AuthRequest) {
-    const grants = await prisma.route_grants.findMany({
+    const grants = await prisma.routeGrant.findMany({
       include: {
         route: { select: { id: true, alias: true, name: true } },
         merchant: { select: { id: true, email: true } },
         store: { select: { id: true, storeCode: true } }
       },
-      orderBy: { created_at: 'desc' }
+      orderBy: { createdAt: 'desc' }
     });
     return { success: true, data: grants };
   }
 
   static async createRouteGrant(req: AuthRequest, body: any) {
     const {
-      route_id,
-      merchant_id,
-      store_id,
+      routeId,
+      merchantId,
+      storeId,
       tier,
-      license_scope_id,
-      valid_from,
-      valid_until,
+      licenseScopeId,
+      validFrom,
+      validUntil,
       precedence = 0
     } = body;
 
-    if (!route_id || !merchant_id) {
-      return { success: false, error: { code: 'BAD_REQUEST', message: 'route_id and merchant_id are required.' } };
+    if (!routeId || !merchantId) {
+      return { success: false, error: { code: 'BAD_REQUEST', message: 'routeId and merchantId are required.' } };
     }
 
-    const grant = await prisma.route_grants.create({
+    const grant = await prisma.routeGrant.create({
       data: {
-        route_id,
-        merchant_id,
-        store_id: store_id || null,
+        routeId,
+        merchantId,
+        storeId: storeId || null,
         tier: tier || null,
-        license_scope_id: license_scope_id || null,
-        valid_from: valid_from ? new Date(valid_from) : new Date(),
-        valid_until: valid_until ? new Date(valid_until) : null,
+        licenseScopeId: licenseScopeId || null,
+        validFrom: validFrom ? new Date(validFrom) : new Date(),
+        validUntil: validUntil ? new Date(validUntil) : null,
         precedence
       },
       include: {
@@ -314,52 +314,52 @@ export class ControlPlaneService {
    * --------------------------------------------------------------- */
 
   static async listLicenseScopes(req: AuthRequest) {
-    const scopes = await prisma.license_scopes.findMany({
+    const scopes = await prisma.licenseScope.findMany({
       include: {
         merchant: { select: { id: true, email: true, tier: true } },
         store: { select: { id: true, storeCode: true } }
       },
-      orderBy: { created_at: 'desc' }
+      orderBy: { createdAt: 'desc' }
     });
     return { success: true, data: scopes };
   }
 
   static async createLicenseScope(req: AuthRequest, body: any) {
     const {
-      merchant_id,
-      store_id,
-      routes = [],
+      merchantId,
+      storeId,
+      route = [],
       methods = [],
       currencies = [],
       tier = 'starter',
       status = 'active',
-      valid_from,
-      valid_until,
-      grant_type = 'free',
-      price_cents,
+      validFrom,
+      validUntil,
+      grantType = 'free',
+      priceCents,
       currency = 'EUR',
-      terms_version
+      termsVersion
     } = body;
 
-    if (!merchant_id) {
-      return { success: false, error: { code: 'BAD_REQUEST', message: 'merchant_id is required.' } };
+    if (!merchantId) {
+      return { success: false, error: { code: 'BAD_REQUEST', message: 'merchantId is required.' } };
     }
 
-    const scope = await prisma.license_scopes.create({
+    const scope = await prisma.licenseScope.create({
       data: {
-        merchant_id,
-        store_id: store_id || null,
-        routes,
+        merchantId,
+        storeId: storeId || null,
+        routes: route,
         methods,
         currencies,
         tier,
         status,
-        valid_from: valid_from ? new Date(valid_from) : new Date(),
-        valid_until: valid_until ? new Date(valid_until) : null,
-        grant_type,
-        price_cents: price_cents || null,
+        validFrom: validFrom ? new Date(validFrom) : new Date(),
+        validUntil: validUntil ? new Date(validUntil) : null,
+        grantType,
+        priceCents: priceCents || null,
         currency,
-        terms_version: terms_version || null
+        termsVersion: termsVersion || null
       },
       include: {
         merchant: { select: { id: true, email: true } },
@@ -374,57 +374,57 @@ export class ControlPlaneService {
    * --------------------------------------------------------------- */
 
   static async listFeePolicies(req: AuthRequest) {
-    const policies = await prisma.fee_policies.findMany({
+    const policies = await prisma.feePolicy.findMany({
       include: {
         merchant: { select: { id: true, email: true } },
         store: { select: { id: true, storeCode: true } },
         route: { select: { id: true, alias: true } }
       },
-      orderBy: { created_at: 'desc' }
+      orderBy: { createdAt: 'desc' }
     });
     return { success: true, data: policies };
   }
 
   static async createFeePolicy(req: AuthRequest, body: any) {
     const {
-      merchant_id,
-      store_id,
-      route_id,
+      merchantId,
+      storeId,
+      routeId,
       method,
       currency,
       flow = 'transaction',
-      percent_bps = 0,
-      fixed_minor_amount = 0,
-      min_fee_minor_amount,
-      max_fee_minor_amount,
-      volume_tiers = {},
+      percentBps = 0,
+      fixedMinorAmount = 0,
+      minFeeMinorAmount,
+      maxFeeMinorAmount,
+      volumeTiers = {},
       country,
-      effective_from,
-      effective_until,
-      fee_payer = 'merchant'
+      effectiveFrom,
+      effectiveUntil,
+      feePayer = 'merchant'
     } = body;
 
-    if (!merchant_id) {
-      return { success: false, error: { code: 'BAD_REQUEST', message: 'merchant_id is required.' } };
+    if (!merchantId) {
+      return { success: false, error: { code: 'BAD_REQUEST', message: 'merchantId is required.' } };
     }
 
-    const policy = await prisma.fee_policies.create({
+    const policy = await prisma.feePolicy.create({
       data: {
-        merchant_id,
-        store_id: store_id || null,
-        route_id: route_id || null,
+        merchantId,
+        storeId: storeId || null,
+        routeId: routeId || null,
         method: method || null,
         currency: currency || null,
         flow,
-        percent_bps,
-        fixed_minor_amount,
-        min_fee_minor_amount: min_fee_minor_amount || null,
-        max_fee_minor_amount: max_fee_minor_amount || null,
-        volume_tiers,
+        percentBps,
+        fixedMinorAmount,
+        minFeeMinorAmount: minFeeMinorAmount || null,
+        maxFeeMinorAmount: maxFeeMinorAmount || null,
+        volumeTiers,
         country: country || null,
-        effective_from: effective_from ? new Date(effective_from) : new Date(),
-        effective_until: effective_until ? new Date(effective_until) : null,
-        fee_payer
+        effectiveFrom: effectiveFrom ? new Date(effectiveFrom) : new Date(),
+        effectiveUntil: effectiveUntil ? new Date(effectiveUntil) : null,
+        feePayer
       },
       include: {
         merchant: { select: { id: true, email: true } },
@@ -439,53 +439,53 @@ export class ControlPlaneService {
    * --------------------------------------------------------------- */
 
   static async listPaymentAttempts(req: AuthRequest) {
-    const attempts = await prisma.payment_attempts.findMany({
+    const attempts = await prisma.paymentAttempt.findMany({
       include: {
         merchant: { select: { id: true, email: true } },
         store: { select: { id: true, storeCode: true } },
         route: { select: { id: true, alias: true } },
-        provider_account: { select: { id: true, alias: true } }
+        providerAccount: { select: { id: true, alias: true } }
       },
-      orderBy: { created_at: 'desc' }
+      orderBy: { createdAt: 'desc' }
     });
     return { success: true, data: attempts };
   }
 
   static async createPaymentAttempt(req: AuthRequest, body: any) {
     const {
-      transaction_id,
-      merchant_id,
-      store_id,
-      route_id,
-      route_version_id,
-      provider_account_id,
+      transactionId,
+      merchantId,
+      storeId,
+      routeId,
+      routeVersionId,
+      providerAccountId,
       amount,
       currency,
-      fee_policy_id,
-      fee_amount = 0,
-      net_amount,
-      idempotency_key,
+      feePolicyId,
+      feeAmount = 0,
+      netAmount,
+      idempotencyKey,
       status = 'pending'
     } = body;
 
-    if (!merchant_id || !amount || !currency || !idempotency_key) {
-      return { success: false, error: { code: 'BAD_REQUEST', message: 'merchant_id, amount, currency and idempotency_key are required.' } };
+    if (!merchantId || !amount || !currency || !idempotencyKey) {
+      return { success: false, error: { code: 'BAD_REQUEST', message: 'merchantId, amount, currency and idempotencyKey are required.' } };
     }
 
-    const attempt = await prisma.payment_attempts.create({
+    const attempt = await prisma.paymentAttempt.create({
       data: {
-        transaction_id: transaction_id || null,
-        merchant_id,
-        store_id: store_id || null,
-        route_id: route_id || null,
-        route_version_id: route_version_id || null,
-        provider_account_id: provider_account_id || null,
+        transactionId: transactionId || null,
+        merchantId,
+        storeId: storeId || null,
+        routeId: routeId || null,
+        routeVersionId: routeVersionId || null,
+        providerAccountId: providerAccountId || null,
         amount: Number(amount),
         currency,
-        fee_policy_id: fee_policy_id || null,
-        fee_amount: Number(fee_amount),
-        net_amount: net_amount !== undefined ? Number(net_amount) : Number(amount) - Number(fee_amount),
-        idempotency_key,
+        feePolicyId: feePolicyId || null,
+        feeAmount: Number(feeAmount),
+        netAmount: netAmount !== undefined ? Number(netAmount) : Number(amount) - Number(feeAmount),
+        idempotencyKey,
         status
       }
     });
@@ -497,43 +497,43 @@ export class ControlPlaneService {
    * --------------------------------------------------------------- */
 
   static async listPlatformBillingOrders(req: AuthRequest) {
-    const orders = await prisma.platform_billing_orders.findMany({
+    const orders = await prisma.platformBillingOrder.findMany({
       include: {
         merchant: { select: { id: true, email: true } },
-        rail: { select: { id: true, rail: true, is_active: true } }
+        rail: { select: { id: true, rail: true, isActive: true } }
       },
-      orderBy: { created_at: 'desc' }
+      orderBy: { createdAt: 'desc' }
     });
     return { success: true, data: orders };
   }
 
   static async createPlatformBillingOrder(req: AuthRequest, body: any) {
     const {
-      merchant_id,
-      rail_id,
-      order_reference,
+      merchantId,
+      railId,
+      orderReference,
       amount,
       currency,
-      entitlement_snapshot = {},
-      idempotency_key,
-      quote_expiry
+      entitlementSnapshot = {},
+      idempotencyKey,
+      quoteExpiry
     } = body;
 
-    if (!merchant_id || !order_reference || !amount || !currency || !idempotency_key) {
-      return { success: false, error: { code: 'BAD_REQUEST', message: 'merchant_id, order_reference, amount, currency and idempotency_key are required.' } };
+    if (!merchantId || !orderReference || !amount || !currency || !idempotencyKey) {
+      return { success: false, error: { code: 'BAD_REQUEST', message: 'merchantId, orderReference, amount, currency and idempotencyKey are required.' } };
     }
 
-    const order = await prisma.platform_billing_orders.create({
+    const order = await prisma.platformBillingOrder.create({
       data: {
-        merchant_id,
-        rail_id: rail_id || null,
-        order_reference,
+        merchantId,
+        railId: railId || null,
+        orderReference,
         amount: Number(amount),
         currency,
-        entitlement_snapshot,
-        idempotency_key,
+        entitlementSnapshot,
+        idempotencyKey,
         state: 'created',
-        quote_expiry: quote_expiry ? new Date(quote_expiry) : null
+        quoteExpiry: quoteExpiry ? new Date(quoteExpiry) : null
       },
       include: {
         merchant: { select: { id: true, email: true } },
@@ -544,17 +544,17 @@ export class ControlPlaneService {
   }
 
   static async approvePlatformBillingOrder(req: AuthRequest, orderId: string, body: any) {
-    const { evidence_ref } = body;
+    const { evidenceRef } = body;
     const approverId = (req as AuthRequest).merchantId || (req as any).user?.id;
 
-    const order = await prisma.platform_billing_orders.update({
+    const order = await prisma.platformBillingOrder.update({
       where: { id: orderId },
       data: {
         state: 'payment_verified',
-        approved_by: approverId,
-        approved_at: new Date(),
-        evidence_ref: evidence_ref || null,
-        updated_at: new Date()
+        approvedBy: approverId,
+        approvedAt: new Date(),
+        evidenceRef: evidenceRef || null,
+        updatedAt: new Date()
       },
       include: {
         merchant: { select: { id: true, email: true } }
@@ -568,47 +568,47 @@ export class ControlPlaneService {
    * --------------------------------------------------------------- */
 
   static async listRiskCases(req: AuthRequest) {
-    const cases = await prisma.risk_cases.findMany({
+    const cases = await prisma.riskCase.findMany({
       include: {
         merchant: { select: { id: true, email: true } },
         store: { select: { id: true, storeCode: true } },
         approver: { select: { id: true, email: true } }
       },
-      orderBy: { created_at: 'desc' }
+      orderBy: { createdAt: 'desc' }
     });
     return { success: true, data: cases };
   }
 
   static async createRiskCase(req: AuthRequest, body: any) {
     const {
-      merchant_id,
-      store_id,
-      transaction_id,
-      case_type,
+      merchantId,
+      storeId,
+      transactionId,
+      caseType,
       amount,
       currency,
       reason,
       evidence = {},
       expiry,
-      review_due
+      reviewDue
     } = body;
 
-    if (!merchant_id || !case_type || !reason) {
-      return { success: false, error: { code: 'BAD_REQUEST', message: 'merchant_id, case_type and reason are required.' } };
+    if (!merchantId || !caseType || !reason) {
+      return { success: false, error: { code: 'BAD_REQUEST', message: 'merchantId, caseType and reason are required.' } };
     }
 
-    const riskCase = await prisma.risk_cases.create({
+    const riskCase = await prisma.riskCase.create({
       data: {
-        merchant_id,
-        store_id: store_id || null,
-        transaction_id: transaction_id || null,
-        case_type,
+        merchantId,
+        storeId: storeId || null,
+        transactionId: transactionId || null,
+        caseType,
         amount: amount || null,
         currency: currency || null,
         reason,
         evidence,
         expiry: expiry ? new Date(expiry) : null,
-        review_due: review_due ? new Date(review_due) : null,
+        reviewDue: reviewDue ? new Date(reviewDue) : null,
         status: 'open'
       },
       include: {
@@ -622,14 +622,13 @@ export class ControlPlaneService {
     const { status, resolution } = body;
     const resolverId = (req as AuthRequest).merchantId || (req as any).user?.id;
 
-    const riskCase = await prisma.risk_cases.update({
+    const riskCase = await prisma.riskCase.update({
       where: { id: caseId },
       data: {
         status,
-        resolution: resolution || null,
-        resolved_by: resolverId,
-        resolved_at: new Date(),
-        updated_at: new Date()
+        approvedBy: resolverId,
+        approvedAt: new Date(),
+        updatedAt: new Date()
       }
     });
     return { success: true, data: riskCase };
@@ -640,11 +639,11 @@ export class ControlPlaneService {
    * --------------------------------------------------------------- */
 
   static async listMerchantCommunications(req: AuthRequest) {
-    const communications = await prisma.merchant_communications.findMany({
+    const communications = await prisma.merchantCommunication.findMany({
       include: {
         creator: { select: { id: true, email: true } }
       },
-      orderBy: { created_at: 'desc' }
+      orderBy: { createdAt: 'desc' }
     });
     return { success: true, data: communications };
   }
@@ -655,11 +654,11 @@ export class ControlPlaneService {
       body: bodyText,
       type = 'notice',
       severity = 'info',
-      cta_label,
-      cta_url,
+      ctaLabel,
+      ctaUrl,
       placement = 'dashboard',
-      start_at,
-      end_at,
+      startAt,
+      endAt,
       timezone = 'UTC',
       priority = 0,
       audience = {},
@@ -675,17 +674,17 @@ export class ControlPlaneService {
 
     const creatorId = (req as AuthRequest).merchantId || (req as any).user?.id;
 
-    const communication = await prisma.merchant_communications.create({
+    const communication = await prisma.merchantCommunication.create({
       data: {
         title,
         body: bodyText,
         type,
         severity,
-        cta_label: cta_label || null,
-        cta_url: cta_url || null,
+        ctaLabel: ctaLabel || null,
+        ctaUrl: ctaUrl || null,
         placement,
-        start_at: start_at ? new Date(start_at) : new Date(),
-        end_at: end_at ? new Date(end_at) : null,
+        startAt: startAt ? new Date(startAt) : new Date(),
+        endAt: endAt ? new Date(endAt) : null,
         timezone,
         priority,
         audience,
@@ -693,7 +692,7 @@ export class ControlPlaneService {
         frequency,
         dismissible,
         status,
-        created_by: creatorId
+        createdBy: creatorId
       },
       include: {
         creator: { select: { id: true, email: true } }
@@ -704,12 +703,22 @@ export class ControlPlaneService {
 
   static async updateMerchantCommunicationStatus(req: AuthRequest, commId: string, body: any) {
     const { status } = body;
-    const communication = await prisma.merchant_communications.update({
+    const communication = await prisma.merchantCommunication.update({
       where: { id: commId },
-      data: { status, updated_at: new Date() }
+      data: { status, updatedAt: new Date() }
     });
     return { success: true, data: communication };
   }
 }
 
 export default ControlPlaneService;
+
+
+
+
+
+
+
+
+
+

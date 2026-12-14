@@ -20,8 +20,10 @@ command -v git    >/dev/null 2>&1 || fail "git not installed"
 # 1. Fetch code
 if [ -d "$APP_DIR/.git" ]; then
   log "updating $APP_DIR"
+  [ -z "$(git -C "$APP_DIR" status --porcelain --untracked-files=no)" ] ||
+    fail "tracked files differ on the VPS. Preserve them before deploying."
   git -C "$APP_DIR" fetch origin main
-  git -C "$APP_DIR" reset --hard origin/main
+  git -C "$APP_DIR" merge --ff-only origin/main
 else
   log "cloning into $APP_DIR"
   sudo mkdir -p "$APP_DIR"

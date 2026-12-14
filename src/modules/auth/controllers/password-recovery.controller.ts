@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 
 import prisma from '../../../core/prisma';
+import { normalizeEmail, validEmail, validNewPassword } from '../credentials';
 
 const RESET_TTL = '30m';
 const RESET_ISSUER = 'xpay.expert';
@@ -27,7 +28,7 @@ const publicAppUrl = () => {
 
 const buildResetUrl = (token: string) => {
   const url = new URL('/reset-password', publicAppUrl());
-  url.searchParams.set('token', token);
+  url.hash = new URLSearchParams({ token }).toString();
   return url.toString();
 };
 
@@ -92,19 +93,20 @@ export const forgotPassword = async (req: Request, res: Response) => {
   };
 
   try {
-    const email = String(req.body?.email ?? '').trim().toLowerCase();
+    const email = normalizeEmail(req.body?.email);
 
-    if (!email || !email.includes('@')) {
+    if (!validEmail(email)) {
       return res.status(202).json(genericResponse);
     }
 
-    const merchant = await prisma.merchant.findFirst({
+    const merchants = await prisma.merchant.findMany({
       where: {
         email: {
           equals: email,
           mode: 'insensitive'
         }
       },
+      take: 2,
       select: {
         id: true,
         email: true,
@@ -114,9 +116,10 @@ export const forgotPassword = async (req: Request, res: Response) => {
       }
     });
 
-    if (!merchant || merchant.status !== 'active') {
+    if (merchants.length !== 1 || merchants[0].status !== 'active') {
       return res.status(202).json(genericResponse);
     }
+    const [merchant] = merchants;
 
     const token = jwt.sign(
       {
@@ -145,15 +148,15 @@ export const forgotPassword = async (req: Request, res: Response) => {
 
 export const resetPassword = async (req: Request, res: Response) => {
   try {
-    const token = String(req.body?.token ?? '').trim();
-    const password = String(req.body?.password ?? '');
+    const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+    const password: unknown = req.body?.password;
 
     if (!token) {
       return res.status(400).json({ success: false, error: { code: 'RESET_TOKEN_REQUIRED', message: 'Token de redefinição obrigatório.' } });
     }
 
-    if (password.length < 8 || password.length > 128) {
-      return res.status(400).json({ success: false, error: { code: 'INVALID_PASSWORD', message: 'A nova palavra-passe deve ter entre 8 e 128 caracteres.' } });
+    if (!validNewPassword(password, 8)) {
+      return res.status(400).json({ success: false, error: { code: 'INVALID_PASSWORD', message: 'A nova senha deve ter pelo menos 8 caracteres e no máximo 72 bytes em UTF-8.' } });
     }
 
     let decoded: jwt.JwtPayload;
@@ -161,7 +164,8 @@ export const resetPassword = async (req: Request, res: Response) => {
     try {
       decoded = jwt.verify(token, getJwtSecret(), {
         issuer: RESET_ISSUER,
-        audience: RESET_AUDIENCE
+        audience: RESET_AUDIENCE,
+        algorithms: ['HS256']
       }) as jwt.JwtPayload;
     } catch {
       return res.status(400).json({ success: false, error: { code: 'RESET_TOKEN_INVALID_OR_EXPIRED', message: 'O link de redefinição é inválido ou expirou.' } });
@@ -173,15 +177,24 @@ export const resetPassword = async (req: Request, res: Response) => {
 
     const merchant = await prisma.merchant.findUnique({
       where: { id: decoded.sub },
-      select: { id: true, passwordHash: true, status: true }
+      select: { id: true, passwordHash: true, status: true, mustChangePassword: true }
     });
 
     if (!merchant || merchant.status !== 'active' || passwordFingerprint(merchant.passwordHash) !== decoded.ph) {
       return res.status(400).json({ success: false, error: { code: 'RESET_TOKEN_INVALID_OR_EXPIRED', message: 'O link de redefinição é inválido ou expirou.' } });
     }
+    if (merchant.mustChangePassword && !validNewPassword(password, 10)) {
+      return res.status(400).json({ success: false, error: { code: 'INVALID_PASSWORD', message: 'Para substituir a senha provisória, use pelo menos 10 caracteres.' } });
+    }
 
     const passwordHash = await bcrypt.hash(password, 12);
-    await prisma.merchant.update({ where: { id: merchant.id }, data: { passwordHash } });
+    const updated = await prisma.merchant.updateMany({
+      where: { id: merchant.id, status: 'active', passwordHash: merchant.passwordHash },
+      data: { passwordHash, mustChangePassword: false }
+    });
+    if (updated.count !== 1) {
+      return res.status(400).json({ success: false, error: { code: 'RESET_TOKEN_INVALID_OR_EXPIRED', message: 'O link de redefinição é inválido ou expirou.' } });
+    }
 
     console.info('[PASSWORD_RESET_COMPLETED]', { merchantId: merchant.id });
 

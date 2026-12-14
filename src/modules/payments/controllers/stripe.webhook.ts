@@ -3,9 +3,8 @@ import {
   Response
 } from 'express';
 
-import {
-  PrismaClient
-} from '@prisma/client';
+import { Prisma, type Transaction } from '@prisma/client';
+import prisma from '../../../core/prisma';
 import Stripe from 'stripe';
 
 import {
@@ -14,7 +13,8 @@ import {
 import { logger } from '../../../core/utils/logger';
 import { tryDecryptCredentials } from '../../../core/utils/vault-crypto';
 
-const prisma = new PrismaClient();
+import { currencyMinorUnitFactor, isZeroDecimalCurrency } from '../../../core/utils/currency-units';
+import { resolveLegacyCheckoutSession } from '../services/checkout-transaction.service';
 
 /*
  * Instance used exclusively for webhook signature verification —
@@ -133,54 +133,25 @@ const mapEventStatus = (
  * the platform secret (env) plus the webhookSecret stored in each
  * active Stripe gateway vault (per-merchant accounts).
  */
-async function collectCandidateSecrets(): Promise<
-  string[]
-> {
-  const secrets: string[] = [];
+async function collectCandidateSecrets() {
+  const candidates = new Map<string, { platform: boolean; vaultIds: Set<string> }>();
+  const platformSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
+  if (platformSecret) candidates.set(platformSecret, { platform: true, vaultIds: new Set() });
 
-  const platformSecret =
-    process.env.STRIPE_WEBHOOK_SECRET;
-
-  if (
-    platformSecret &&
-    platformSecret.trim()
-  ) {
-    secrets.push(platformSecret.trim());
-  }
-
-  const vaults = await prisma.gatewayVault.findMany(
-    {
-      where: {
-        isActive: true,
-        provider: {
-          contains: 'stripe',
-          mode: 'insensitive'
-        }
-      },
-      select: {
-        credentialsCipher: true
-      }
-    }
-  );
-
+  const vaults = await prisma.gatewayVault.findMany({
+    where: { provider: { contains: 'stripe', mode: 'insensitive' } },
+    select: { id: true, credentialsCipher: true }
+  });
   for (const vault of vaults) {
-    const credentials =
-      tryDecryptCredentials(
-        vault.credentialsCipher
-      );
+    const credentials = tryDecryptCredentials(vault.credentialsCipher);
+    const secret = typeof credentials?.webhookSecret === 'string' ? credentials.webhookSecret.trim() : '';
+    if (!secret) continue;
 
-    const secret = credentials
-      ?.webhookSecret;
-
-    if (
-      typeof secret === 'string' &&
-      secret.trim()
-    ) {
-      secrets.push(secret.trim());
-    }
+    const candidate = candidates.get(secret) ?? { platform: false, vaultIds: new Set<string>() };
+    candidate.vaultIds.add(vault.id);
+    candidates.set(secret, candidate);
   }
-
-  return [...new Set(secrets)];
+  return candidates;
 }
 
 export const handleStripeWebhook =
@@ -193,15 +164,7 @@ export const handleStripeWebhook =
         'stripe-signature'
       ] as string | undefined;
 
-      const rawBody = Buffer.isBuffer(
-        req.body
-      )
-        ? (req.body as Buffer)
-        : Buffer.from(
-            JSON.stringify(req.body ?? {})
-          );
-
-      if (!signature) {
+      if (typeof signature !== 'string' || !Buffer.isBuffer(req.body)) {
         logger.warn(
           'stripe_webhook_rejected',
           {
@@ -214,6 +177,7 @@ export const handleStripeWebhook =
           error: 'missing_signature_header'
         });
       }
+      const rawBody = req.body;
 
       /*
        * Signature verification. An event is accepted only when it
@@ -224,7 +188,7 @@ export const handleStripeWebhook =
         await collectCandidateSecrets();
 
       if (
-        candidateSecrets.length === 0
+        candidateSecrets.size === 0
       ) {
         logger.error(
           'stripe_webhook_rejected',
@@ -245,7 +209,8 @@ export const handleStripeWebhook =
       let event: Stripe.Event | null =
         null;
 
-      for (const secret of candidateSecrets) {
+      let signer: { platform: boolean; vaultIds: Set<string> } | undefined;
+      for (const [secret, candidate] of candidateSecrets) {
         try {
           event = stripeCrypto.webhooks.constructEvent(
             rawBody,
@@ -253,13 +218,14 @@ export const handleStripeWebhook =
             secret
           );
 
+          signer = candidate;
           break;
         } catch {
           /* try next candidate secret */
         }
       }
 
-      if (!event) {
+      if (!event || !signer) {
         logger.warn(
           'stripe_webhook_rejected',
           {
@@ -306,16 +272,41 @@ export const handleStripeWebhook =
               : eventObject?.payment_intent?.id ?? null)
           : (typeof eventObject?.id === 'string' ? eventObject.id : null);
 
+      const include = { gatewayVault: { include: { merchant: { select: { tier: true } } } } } as const;
+      const validMetadataId = typeof metaTxId === 'string'
+        && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(metaTxId);
+      const candidates = providerPiId
+        ? await prisma.transaction.findMany({
+            where: {
+              OR: [
+                { providerId: providerPiId },
+                ...(validMetadataId ? [{ id: metaTxId, providerId: null }] : [])
+              ]
+            },
+            include
+          })
+        : [];
+      const known = candidates.filter(candidate => candidate.providerId === providerPiId);
+      const eligible = (known.length ? known : candidates).filter(candidate => {
+        const vault = candidate.gatewayVault;
+        if (vault) {
+          if (!vault.provider.toLowerCase().startsWith('stripe')) return false;
+          const matched = signer.vaultIds.has(vault.id)
+            || (signer.platform && vault.provider === 'stripe_platform' && vault.merchant.tier === 'TIER_A_PLATFORM');
+          if (!matched) return false;
+
+          const key = tryDecryptCredentials(vault.credentialsCipher).secretKey;
+          const mode = typeof key === 'string' ? /^(?:sk|rk)_(live|test)_/.exec(key.trim())?.[1] : null;
+          return !mode || event.livemode === (mode === 'live');
+        }
+        return signer.platform && candidate.gateway === 'stripe_platform' && candidate.providerId === providerPiId;
+      });
+      let transaction: Transaction | null = eligible.length === 1 ? eligible[0] : null;
+
       const observerStoreCode =
         paymentIntent
           ?.metadata
           ?.xpay_observer_store_code ?? null;
-
-      let transaction = metaTxId
-        ? await prisma.transaction.findUnique({ where: { id: String(metaTxId) } })
-        : providerPiId
-          ? await prisma.transaction.findFirst({ where: { providerId: String(providerPiId) } })
-          : null;
 
       if (!transaction && observerStoreCode) {
         const observerStore = await prisma.store.findFirst({
@@ -347,7 +338,7 @@ export const handleStripeWebhook =
           });
 
           logger.info('stripe_webhook_observer_fallback', {
-            transactionId: transaction.id,
+            transactionId: transaction!.id,
             storeCode: observerStoreCode,
             merchantId: observerStore.merchantId,
             providerPiId: paymentIntent.id
@@ -390,29 +381,26 @@ export const handleStripeWebhook =
           });
 
           logger.info('stripe_webhook_observer_catchall', {
-            transactionId: transaction.id,
+            transactionId: transaction!.id,
             merchantId: observerStore.merchantId,
             providerPiId: paymentIntent.id
           });
         }
       }
 
-      if (!transaction) {
-        logger.warn(
-          'stripe_webhook_ignored',
-          {
-            reason: metaTxId ? 'transaction_not_found' : 'transaction_id_missing',
-            transactionId: metaTxId,
-            providerPiId,
-            eventId: event.id
-          }
-        );
+      if (!transaction || !providerPiId) {
+        logger.warn('stripe_webhook_ignored', { reason: 'transaction_or_signing_account_mismatch', eventId: event.id });
+        return res.status(200).json({ received: true, ignored: true });
+      }
 
-        return res.status(200).json({
-          received: true,
-          ignored: true,
-          reason: metaTxId ? 'transaction_not_found' : 'transaction_id_missing'
-        });
+      if (event.type !== 'charge.refunded') {
+        const expectedAmount = transaction.amount.times(currencyMinorUnitFactor(transaction.currency)).toNumber();
+        if (paymentIntent?.amount !== expectedAmount
+          || paymentIntent?.currency?.toUpperCase() !== transaction.currency.toUpperCase()
+          || (event.type === 'payment_intent.succeeded' && paymentIntent?.amount_received !== expectedAmount)) {
+          logger.warn('stripe_webhook_ignored', { reason: 'amount_or_currency_mismatch', transactionId: transaction.id, eventId: event.id });
+          return res.status(200).json({ received: true, ignored: true });
+        }
       }
 
       const transactionId = transaction.id;
@@ -432,42 +420,34 @@ export const handleStripeWebhook =
         }
       }
 
-      const newStatus =
-        mapEventStatus(event.type);
-
-      const safeResponse =
-        sanitizePaymentIntent(
-          paymentIntent
-        );
+      const newStatus = mapEventStatus(event.type);
+      const safeResponse = sanitizePaymentIntent(paymentIntent);
+      const checkoutSessionId = transaction.checkoutSessionId ?? await resolveLegacyCheckoutSession(transaction);
+      const sessionWhere = checkoutSessionId && transaction.storeId ? {
+        id: checkoutSessionId,
+        storeId: transaction.storeId,
+        merchantId: transaction.merchantId,
+        status: { not: 'succeeded' }
+      } : null;
+      const checkoutBinding = checkoutSessionId && !transaction.checkoutSessionId ? { checkoutSessionId } : {};
+      const providerMatch: Prisma.TransactionWhereInput = {
+        id: transactionId,
+        OR: [{ providerId: null }, { providerId: providerPiId }],
+        status: { notIn: ['succeeded', 'canceled', 'refunded'] }
+      };
 
       /*
        * Unit contract: transactions.amount is stored in MAJOR units
        * (e.g. 5.00 for €5.00) matching wallets and movements.
        */
-      const amountMajor =
-        Number(transaction.amount);
-
+      const amountMajor = transaction.amount;
       const feeRate = storeProcessingMode === 'OBSERVER' ? 0 : 0.02;
 
       const totalFee =
         newStatus === 'succeeded'
-          ? Number(
-              (
-                amountMajor *
-                feeRate
-              ).toFixed(2)
-            )
-          : 0;
-
-      const netAmount =
-        newStatus === 'succeeded'
-          ? Number(
-              (
-                amountMajor -
-                totalFee
-              ).toFixed(2)
-            )
-          : 0;
+          ? amountMajor.times(String(feeRate)).toDecimalPlaces(isZeroDecimalCurrency(transaction.currency) ? 0 : 2)
+          : new Prisma.Decimal(0);
+      const netAmount = amountMajor.minus(totalFee);
 
       let financialProcessingDone =
         false;
@@ -484,47 +464,22 @@ export const handleStripeWebhook =
                * to succeeded. Duplicate events are
                * financially inert.
                */
-              const claim =
-                await tx.transaction.updateMany({
-                  where: {
-                    id: transactionId,
-                    status: {
-                      not: 'succeeded'
-                    }
-                  },
-                  data: {
-                    status: 'succeeded',
-                    providerId:
-                      paymentIntent.id,
-                    fee: totalFee,
-                    rawResponse:
-                      safeResponse
-                  }
-                });
-
-              /*
-               * Checkout sessions are the public, provider-neutral
-               * status surface used by the hosted/embedded checkout
-               * and merchants. Keep them aligned with the transaction
-               * in the same DB tx.
-               */
-              await tx.checkoutSession.updateMany({
-                where: {
-                  reference:
-                    transaction.reference,
-                  status: {
-                    not: 'succeeded'
-                  }
-                },
+              const claim = await tx.transaction.updateMany({
+                where: providerMatch,
                 data: {
-                  status: 'succeeded'
+                  ...checkoutBinding,
+                  status: 'succeeded',
+                  providerId: providerPiId,
+                  fee: totalFee,
+                  rawResponse: safeResponse
                 }
               });
-
-              if (
-                claim.count === 0
-              ) {
-                return false;
+              if (claim.count === 0) return false;
+              if (sessionWhere) {
+                await tx.checkoutSession.updateMany({
+                  where: sessionWhere,
+                  data: { status: 'succeeded' }
+                });
               }
 
               const currencyUpper =
@@ -543,8 +498,7 @@ export const handleStripeWebhook =
                   },
                   update: {
                     balance: {
-                      increment:
-                        netAmount
+                      increment: netAmount
                     }
                   },
                   create: {
@@ -585,10 +539,10 @@ export const handleStripeWebhook =
                     eventId:
                       event.id ?? null,
                     grossAmount:
-                      amountMajor,
+                      amountMajor.toNumber(),
                     fee:
-                      totalFee,
-                    netAmount
+                      totalFee.toNumber(),
+                    netAmount: netAmount.toNumber()
                   }
                 }
               });
@@ -602,35 +556,19 @@ export const handleStripeWebhook =
          * event revert a succeeded transaction.
          */
         await prisma.$transaction(async tx => {
-          await tx.transaction.updateMany({
+          const transition = await tx.transaction.updateMany({
             where: {
-              id: transactionId,
-              status: {
-                not: 'succeeded'
-              }
+              ...providerMatch,
+              status: { notIn: ['succeeded', 'canceled', 'refunded'] }
             },
-            data: {
-              status: newStatus,
-              providerId:
-                paymentIntent.id,
-              fee: 0,
-              rawResponse:
-                safeResponse
-            }
+            data: { ...checkoutBinding, status: newStatus, providerId: providerPiId, fee: 0, rawResponse: safeResponse }
           });
-
-          await tx.checkoutSession.updateMany({
-            where: {
-              reference:
-                transaction.reference,
-              status: {
-                not: 'succeeded'
-              }
-            },
-            data: {
-              status: newStatus
-            }
-          });
+          if (transition.count && sessionWhere) {
+            await tx.checkoutSession.updateMany({
+              where: sessionWhere,
+              data: { status: newStatus }
+            });
+          }
         });
       }
 
@@ -674,7 +612,7 @@ export const handleStripeWebhook =
           eventId: event.id ?? null,
           eventType: event.type,
           transactionId,
-          providerId: paymentIntent.id,
+          providerId: providerPiId,
           status: newStatus,
           financialProcessingDone
         }

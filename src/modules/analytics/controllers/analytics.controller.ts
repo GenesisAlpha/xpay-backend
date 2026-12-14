@@ -72,6 +72,16 @@ export const getOverview = async (
       });
     }
 
+    const currencyQuery = req.query.currency;
+    const currency = typeof currencyQuery === 'string' ? currencyQuery.trim().toUpperCase() : '';
+    if (currencyQuery !== undefined && !/^[A-Z]{3,5}$/.test(currency)) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'INVALID_CURRENCY', message: 'Informe um código de moeda válido.' }
+      });
+    }
+    const currencyFilter = currency ? { equals: currency, mode: 'insensitive' as const } : undefined;
+
     const now = new Date();
 
     const startOfToday = new Date(now);
@@ -110,13 +120,15 @@ export const getOverview = async (
 
       prisma.wallet.findMany({
         where: {
-          merchantId
+          merchantId,
+          currency: currencyFilter
         }
       }),
 
       prisma.transaction.findMany({
         where: {
-          merchantId
+          merchantId,
+          currency: currencyFilter
         },
         orderBy: {
           createdAt: 'desc'
@@ -168,8 +180,9 @@ export const getOverview = async (
           (sum, transaction) =>
             sum +
             Number(
-              transaction.amountEur ??
-              transaction.amount
+              currency
+                ? transaction.amount
+                : transaction.amountEur ?? transaction.amount
             ),
           0
         );
@@ -186,12 +199,12 @@ export const getOverview = async (
       0
     );
 
-    const revenue = round(totalFees > 0 ? totalFees : totalVolume);
+    const revenue = round(currency ? totalFees : totalFees > 0 ? totalFees : totalVolume);
 
     const previousRevenue = round(
       previousMonthSuccessful.reduce(
         (sum, transaction) =>
-          sum + Number(transaction.fee ?? transaction.amountEur ?? 0),
+          sum + Number(transaction.fee ?? (currency ? 0 : transaction.amountEur ?? 0)),
         0
       )
     );
@@ -237,12 +250,12 @@ export const getOverview = async (
       }
 
       const transactionVolume = Number(
-        transaction.amountEur ?? transaction.amount
+        currency ? transaction.amount : transaction.amountEur ?? transaction.amount
       );
 
       entry.volume += transactionVolume;
       entry.revenue += Number(
-        transaction.fee ?? transactionVolume
+        transaction.fee ?? (currency ? 0 : transactionVolume)
       );
     }
 
@@ -272,7 +285,7 @@ export const getOverview = async (
 
     for (const transaction of successfulTransactions) {
       const amount = Number(
-        transaction.amountEur ?? transaction.amount
+        currency ? transaction.amount : transaction.amountEur ?? transaction.amount
       );
 
       const method = transaction.method || 'unknown';
@@ -286,16 +299,16 @@ export const getOverview = async (
       methodEntry.volume += amount;
       methodMap.set(method, methodEntry);
 
-      const currency = transaction.currency || 'EUR';
+      const transactionCurrency = transaction.currency || 'EUR';
 
-      const currencyEntry = currencyMap.get(currency) ?? {
+      const currencyEntry = currencyMap.get(transactionCurrency) ?? {
         count: 0,
         volume: 0
       };
 
       currencyEntry.count += 1;
       currencyEntry.volume += amount;
-      currencyMap.set(currency, currencyEntry);
+      currencyMap.set(transactionCurrency, currencyEntry);
     }
 
     const paymentMethods = Array.from(
@@ -369,6 +382,7 @@ export const getOverview = async (
     };
 
     const payload = {
+      ...(currency ? { currency } : {}),
       wallet,
       transactions: transactionMetrics,
       recentTransactions: transactions
@@ -377,8 +391,8 @@ export const getOverview = async (
 
       revenue,
       revenueChange: percentageChange(
-        monthVolume,
-        previousMonthVolume
+        currency ? round(monthSuccessful.reduce((sum, transaction) => sum + Number(transaction.fee ?? 0), 0)) : monthVolume,
+        currency ? previousRevenue : previousMonthVolume
       ),
 
       volume: round(totalVolume),

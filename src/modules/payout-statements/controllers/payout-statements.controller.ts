@@ -57,7 +57,8 @@ export const listPayoutStatements = async (req: AuthRequest, res: Response) => {
 
     let items = outMovements.map(m => {
       const meta = (m.metadata && typeof m.metadata === 'object' ? m.metadata : {}) as Record<string, unknown>;
-      const mappedStatus = mapStatementStatus(m.status);
+      const awaitingApproval = m.type === 'payout_request' && ['draft', 'pendente', 'pending_manager'].includes(m.status);
+      const mappedStatus = awaitingApproval ? 'draft' : mapStatementStatus(m.status);
       const storeId = typeof meta.storeId === 'string' ? meta.storeId : fallbackStore?.id ?? null;
       const store = storeId ? storeMap.get(storeId) : fallbackStore;
       const amount = toNumber(m.amount);

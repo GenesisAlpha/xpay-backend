@@ -1,8 +1,8 @@
-import prisma from '../../core/prisma';
+﻿import prisma from '../../core/prisma';
 import { AuthRequest } from '../../middleware/auth.middleware';
 
 /**
- * Commercial Service — XPAY commercial billing, licenses and communications.
+ * Commercial Service â€” XPAY commercial billing, licenses and communications.
  *
  * Implements ADR-0004: scoped licenses, all-inclusive XPAY fees, own-revenue
  * billing (PIX/EUR IBAN/USDT), manual MVP order and approval flow.
@@ -19,20 +19,20 @@ export class Exec001CommercialService {
       return { success: false, error: { code: 'UNAUTHORIZED', message: 'Merchant not authenticated.' } };
     }
 
-    const scopes = await prisma.license_scopes.findMany({
-      where: { merchant_id: merchantId },
+    const scopes = await prisma.licenseScope.findMany({
+      where: { merchantId: merchantId },
       include: {
         store: { select: { id: true, storeCode: true } }
       },
-      orderBy: { created_at: 'desc' }
+      orderBy: { createdAt: 'desc' }
     });
     return { success: true, data: scopes };
   }
 
   static async getLicenseScope(req: AuthRequest, scopeId: string) {
     const merchantId = (req as AuthRequest).merchantId || (req as any).user?.id;
-    const scope = await prisma.license_scopes.findFirst({
-      where: { id: scopeId, merchant_id: merchantId },
+    const scope = await prisma.licenseScope.findFirst({
+      where: { id: scopeId, merchantId: merchantId },
       include: {
         store: { select: { id: true, storeCode: true } }
       }
@@ -53,12 +53,12 @@ export class Exec001CommercialService {
       return { success: false, error: { code: 'UNAUTHORIZED', message: 'Merchant not authenticated.' } };
     }
 
-    const orders = await prisma.platform_billing_orders.findMany({
-      where: { merchant_id: merchantId },
+    const orders = await prisma.platformBillingOrder.findMany({
+      where: { merchantId: merchantId },
       include: {
-        rail: { select: { id: true, rail: true, is_active: true } }
+        rail: { select: { id: true, rail: true, isActive: true } }
       },
-      orderBy: { created_at: 'desc' }
+      orderBy: { createdAt: 'desc' }
     });
     return { success: true, data: orders };
   }
@@ -70,33 +70,33 @@ export class Exec001CommercialService {
     }
 
     const {
-      rail_id,
-      order_reference,
+      railId,
+      orderReference,
       amount,
       currency,
-      entitlement_snapshot = {},
-      idempotency_key,
-      quote_expiry
+      entitlementSnapshot = {},
+      idempotencyKey,
+      quoteExpiry
     } = body;
 
-    if (!order_reference || !amount || !currency || !idempotency_key) {
-      return { success: false, error: { code: 'BAD_REQUEST', message: 'order_reference, amount, currency and idempotency_key are required.' } };
+    if (!orderReference || !amount || !currency || !idempotencyKey) {
+      return { success: false, error: { code: 'BAD_REQUEST', message: 'orderReference, amount, currency and idempotencyKey are required.' } };
     }
 
-    const order = await prisma.platform_billing_orders.create({
+    const order = await prisma.platformBillingOrder.create({
       data: {
-        merchant_id: merchantId,
-        rail_id: rail_id || null,
-        order_reference,
+        merchantId: merchantId,
+        railId: railId || null,
+        orderReference,
         amount: Number(amount),
         currency,
-        entitlement_snapshot,
-        idempotency_key,
+        entitlementSnapshot,
+        idempotencyKey,
         state: 'created',
-        quote_expiry: quote_expiry ? new Date(quote_expiry) : null
+        quoteExpiry: quoteExpiry ? new Date(quoteExpiry) : null
       },
       include: {
-        rail: { select: { id: true, rail: true, is_active: true } }
+        rail: { select: { id: true, rail: true, isActive: true } }
       }
     });
     return { success: true, data: order };
@@ -110,8 +110,8 @@ export class Exec001CommercialService {
 
     const { reference } = body;
 
-    const order = await prisma.platform_billing_orders.findFirst({
-      where: { id: orderId, merchant_id: merchantId }
+    const order = await prisma.platformBillingOrder.findFirst({
+      where: { id: orderId, merchantId: merchantId }
     });
     if (!order) {
       return { success: false, error: { code: 'NOT_FOUND', message: 'Billing order not found.' } };
@@ -121,12 +121,12 @@ export class Exec001CommercialService {
       return { success: false, error: { code: 'BAD_REQUEST', message: `Cannot declare payment in state ${order.state}.` } };
     }
 
-    const updated = await prisma.platform_billing_orders.update({
+    const updated = await prisma.platformBillingOrder.update({
       where: { id: orderId },
       data: {
         state: 'payment_declared',
-        payment_declared_at: new Date(),
-        updated_at: new Date()
+        paymentDeclaredAt: new Date(),
+        updatedAt: new Date()
       }
     });
     return { success: true, data: updated };
@@ -137,52 +137,52 @@ export class Exec001CommercialService {
    * --------------------------------------------------------------- */
 
   static async adminListLicenseScopes(req: AuthRequest) {
-    const scopes = await prisma.license_scopes.findMany({
+    const scopes = await prisma.licenseScope.findMany({
       include: {
         merchant: { select: { id: true, email: true, tier: true } },
         store: { select: { id: true, storeCode: true } }
       },
-      orderBy: { created_at: 'desc' }
+      orderBy: { createdAt: 'desc' }
     });
     return { success: true, data: scopes };
   }
 
   static async adminCreateLicenseScope(req: AuthRequest, body: any) {
     const {
-      merchant_id,
-      store_id,
-      routes = [],
+      merchantId,
+      storeId,
+      route = [],
       methods = [],
       currencies = [],
       tier = 'starter',
       status = 'active',
-      valid_from,
-      valid_until,
-      grant_type = 'free',
-      price_cents,
+      validFrom,
+      validUntil,
+      grantType = 'free',
+      priceCents,
       currency = 'EUR',
-      terms_version
+      termsVersion
     } = body;
 
-    if (!merchant_id) {
-      return { success: false, error: { code: 'BAD_REQUEST', message: 'merchant_id is required.' } };
+    if (!merchantId) {
+      return { success: false, error: { code: 'BAD_REQUEST', message: 'merchantId is required.' } };
     }
 
-    const scope = await prisma.license_scopes.create({
+    const scope = await prisma.licenseScope.create({
       data: {
-        merchant_id,
-        store_id: store_id || null,
-        routes,
+        merchantId,
+        storeId: storeId || null,
+        routes: route,
         methods,
         currencies,
         tier,
         status,
-        valid_from: valid_from ? new Date(valid_from) : new Date(),
-        valid_until: valid_until ? new Date(valid_until) : null,
-        grant_type,
-        price_cents: price_cents || null,
+        validFrom: validFrom ? new Date(validFrom) : new Date(),
+        validUntil: validUntil ? new Date(validUntil) : null,
+        grantType,
+        priceCents: priceCents || null,
         currency,
-        terms_version: terms_version || null
+        termsVersion: termsVersion || null
       },
       include: {
         merchant: { select: { id: true, email: true } },
@@ -193,20 +193,20 @@ export class Exec001CommercialService {
   }
 
   static async adminUpdateLicenseScope(req: AuthRequest, scopeId: string, body: any) {
-    const { status, tier, routes, methods, currencies, valid_until, grant_type, price_cents, currency } = body;
-    const scope = await prisma.license_scopes.update({
+    const { status, tier, route, methods, currencies, validUntil, grantType, priceCents, currency } = body;
+    const scope = await prisma.licenseScope.update({
       where: { id: scopeId },
       data: {
         ...(status !== undefined ? { status } : {}),
         ...(tier !== undefined ? { tier } : {}),
-        ...(routes !== undefined ? { routes } : {}),
+        ...(route !== undefined ? { route } : {}),
         ...(methods !== undefined ? { methods } : {}),
         ...(currencies !== undefined ? { currencies } : {}),
-        ...(valid_until !== undefined ? { valid_until: new Date(valid_until) } : {}),
-        ...(grant_type !== undefined ? { grant_type } : {}),
-        ...(price_cents !== undefined ? { price_cents } : {}),
+        ...(validUntil !== undefined ? { validUntil: new Date(validUntil) } : {}),
+        ...(grantType !== undefined ? { grantType } : {}),
+        ...(priceCents !== undefined ? { priceCents } : {}),
         ...(currency !== undefined ? { currency } : {}),
-        updated_at: new Date()
+        updatedAt: new Date()
       }
     });
     return { success: true, data: scope };
@@ -217,28 +217,28 @@ export class Exec001CommercialService {
    * --------------------------------------------------------------- */
 
   static async adminListBillingOrders(req: AuthRequest) {
-    const orders = await prisma.platform_billing_orders.findMany({
+    const orders = await prisma.platformBillingOrder.findMany({
       include: {
         merchant: { select: { id: true, email: true } },
-        rail: { select: { id: true, rail: true, is_active: true } }
+        rail: { select: { id: true, rail: true, isActive: true } }
       },
-      orderBy: { created_at: 'desc' }
+      orderBy: { createdAt: 'desc' }
     });
     return { success: true, data: orders };
   }
 
   static async adminApproveBillingOrder(req: AuthRequest, orderId: string, body: any) {
-    const { evidence_ref } = body;
+    const { evidenceRef } = body;
     const approverId = (req as AuthRequest).merchantId || (req as any).user?.id;
 
-    const order = await prisma.platform_billing_orders.update({
+    const order = await prisma.platformBillingOrder.update({
       where: { id: orderId },
       data: {
         state: 'payment_verified',
-        approved_by: approverId,
-        approved_at: new Date(),
-        evidence_ref: evidence_ref || null,
-        updated_at: new Date()
+        approvedBy: approverId,
+        approvedAt: new Date(),
+        evidenceRef: evidenceRef || null,
+        updatedAt: new Date()
       },
       include: {
         merchant: { select: { id: true, email: true } }
@@ -248,7 +248,7 @@ export class Exec001CommercialService {
   }
 
   static async adminGrantLicenseFromOrder(req: AuthRequest, orderId: string) {
-    const order = await prisma.platform_billing_orders.findUnique({
+    const order = await prisma.platformBillingOrder.findUnique({
       where: { id: orderId },
       include: { merchant: true }
     });
@@ -260,28 +260,28 @@ export class Exec001CommercialService {
       return { success: false, error: { code: 'BAD_REQUEST', message: `Order is not payment_verified (current: ${order.state}).` } };
     }
 
-    const snapshot = order.entitlement_snapshot as any || {};
-    const license = await prisma.license_scopes.create({
+    const snapshot = order.entitlementSnapshot as any || {};
+    const license = await prisma.licenseScope.create({
       data: {
-        merchant_id: order.merchant_id,
-        store_id: snapshot.store_id || null,
-        routes: snapshot.routes || [],
+        merchantId: order.merchantId,
+        storeId: snapshot.storeId || null,
+        routes: snapshot.route || [],
         methods: snapshot.methods || [],
         currencies: snapshot.currencies || [],
         tier: snapshot.tier || 'starter',
         status: 'active',
-        grant_type: 'paid',
-        price_cents: order.amount,
+        grantType: 'paid',
+        priceCents: order.amount,
         currency: order.currency,
-        terms_version: snapshot.terms_version || null,
-        valid_from: new Date(),
-        valid_until: snapshot.valid_until ? new Date(snapshot.valid_until) : null
+        termsVersion: snapshot.termsVersion || null,
+        validFrom: new Date(),
+        validUntil: snapshot.validUntil ? new Date(snapshot.validUntil) : null
       }
     });
 
-    const updated = await prisma.platform_billing_orders.update({
+    const updated = await prisma.platformBillingOrder.update({
       where: { id: orderId },
-      data: { state: 'active', updated_at: new Date() }
+      data: { state: 'active', updatedAt: new Date() }
     });
 
     return { success: true, data: { license, order: updated } };
@@ -292,21 +292,21 @@ export class Exec001CommercialService {
    * --------------------------------------------------------------- */
 
   static async adminListBillingRails(req: AuthRequest) {
-    const rails = await prisma.platform_billing_rails.findMany({
-      orderBy: { created_at: 'asc' }
+    const rails = await prisma.platformBillingRail.findMany({
+      orderBy: { createdAt: 'asc' }
     });
     return { success: true, data: rails };
   }
 
   static async adminCreateBillingRail(req: AuthRequest, body: any) {
-    const { rail, beneficiary_ref, config_json = {}, is_active = true } = body;
+    const { rail, beneficiaryRef, configJson = {}, isActive = true } = body;
 
-    if (!rail || !beneficiary_ref) {
-      return { success: false, error: { code: 'BAD_REQUEST', message: 'rail and beneficiary_ref are required.' } };
+    if (!rail || !beneficiaryRef) {
+      return { success: false, error: { code: 'BAD_REQUEST', message: 'rail and beneficiaryRef are required.' } };
     }
 
-    const railRecord = await prisma.platform_billing_rails.create({
-      data: { rail, beneficiary_ref, config_json, is_active }
+    const railRecord = await prisma.platformBillingRail.create({
+      data: { rail, beneficiaryRef, configJson, isActive }
     });
     return { success: true, data: railRecord };
   }
@@ -316,47 +316,47 @@ export class Exec001CommercialService {
    * --------------------------------------------------------------- */
 
   static async adminListRiskCases(req: AuthRequest) {
-    const cases = await prisma.risk_cases.findMany({
+    const cases = await prisma.riskCase.findMany({
       include: {
         merchant: { select: { id: true, email: true } },
         store: { select: { id: true, storeCode: true } },
         approver: { select: { id: true, email: true } }
       },
-      orderBy: { created_at: 'desc' }
+      orderBy: { createdAt: 'desc' }
     });
     return { success: true, data: cases };
   }
 
   static async adminCreateRiskCase(req: AuthRequest, body: any) {
     const {
-      merchant_id,
-      store_id,
-      transaction_id,
-      case_type,
+      merchantId,
+      storeId,
+      transactionId,
+      caseType,
       amount,
       currency,
       reason,
       evidence = {},
       expiry,
-      review_due
+      reviewDue
     } = body;
 
-    if (!merchant_id || !case_type || !reason) {
-      return { success: false, error: { code: 'BAD_REQUEST', message: 'merchant_id, case_type and reason are required.' } };
+    if (!merchantId || !caseType || !reason) {
+      return { success: false, error: { code: 'BAD_REQUEST', message: 'merchantId, caseType and reason are required.' } };
     }
 
-    const riskCase = await prisma.risk_cases.create({
+    const riskCase = await prisma.riskCase.create({
       data: {
-        merchant_id,
-        store_id: store_id || null,
-        transaction_id: transaction_id || null,
-        case_type,
+        merchantId,
+        storeId: storeId || null,
+        transactionId: transactionId || null,
+        caseType,
         amount: amount || null,
         currency: currency || null,
         reason,
         evidence,
         expiry: expiry ? new Date(expiry) : null,
-        review_due: review_due ? new Date(review_due) : null,
+        reviewDue: reviewDue ? new Date(reviewDue) : null,
         status: 'open'
       },
       include: {
@@ -370,14 +370,13 @@ export class Exec001CommercialService {
     const { status, resolution } = body;
     const resolverId = (req as AuthRequest).merchantId || (req as any).user?.id;
 
-    const riskCase = await prisma.risk_cases.update({
+    const riskCase = await prisma.riskCase.update({
       where: { id: caseId },
       data: {
         status,
-        resolution: resolution || null,
-        resolved_by: resolverId,
-        resolved_at: new Date(),
-        updated_at: new Date()
+        approvedBy: resolverId,
+        approvedAt: new Date(),
+        updatedAt: new Date()
       }
     });
     return { success: true, data: riskCase };
@@ -388,11 +387,11 @@ export class Exec001CommercialService {
    * --------------------------------------------------------------- */
 
   static async adminListMerchantCommunications(req: AuthRequest) {
-    const communications = await prisma.merchant_communications.findMany({
+    const communications = await prisma.merchantCommunication.findMany({
       include: {
         creator: { select: { id: true, email: true } }
       },
-      orderBy: { created_at: 'desc' }
+      orderBy: { createdAt: 'desc' }
     });
     return { success: true, data: communications };
   }
@@ -403,11 +402,11 @@ export class Exec001CommercialService {
       body: bodyText,
       type = 'notice',
       severity = 'info',
-      cta_label,
-      cta_url,
+      ctaLabel,
+      ctaUrl,
       placement = 'dashboard',
-      start_at,
-      end_at,
+      startAt,
+      endAt,
       timezone = 'UTC',
       priority = 0,
       audience = {},
@@ -423,17 +422,17 @@ export class Exec001CommercialService {
 
     const creatorId = (req as AuthRequest).merchantId || (req as any).user?.id;
 
-    const communication = await prisma.merchant_communications.create({
+    const communication = await prisma.merchantCommunication.create({
       data: {
         title,
         body: bodyText,
         type,
         severity,
-        cta_label: cta_label || null,
-        cta_url: cta_url || null,
+        ctaLabel: ctaLabel || null,
+        ctaUrl: ctaUrl || null,
         placement,
-        start_at: start_at ? new Date(start_at) : new Date(),
-        end_at: end_at ? new Date(end_at) : null,
+        startAt: startAt ? new Date(startAt) : new Date(),
+        endAt: endAt ? new Date(endAt) : null,
         timezone,
         priority,
         audience,
@@ -441,7 +440,7 @@ export class Exec001CommercialService {
         frequency,
         dismissible,
         status,
-        created_by: creatorId
+        createdBy: creatorId
       },
       include: {
         creator: { select: { id: true, email: true } }
@@ -452,9 +451,9 @@ export class Exec001CommercialService {
 
   static async adminUpdateMerchantCommunicationStatus(req: AuthRequest, commId: string, body: any) {
     const { status } = body;
-    const communication = await prisma.merchant_communications.update({
+    const communication = await prisma.merchantCommunication.update({
       where: { id: commId },
-      data: { status, updated_at: new Date() }
+      data: { status, updatedAt: new Date() }
     });
     return { success: true, data: communication };
   }
@@ -464,44 +463,44 @@ export class Exec001CommercialService {
    * --------------------------------------------------------------- */
 
   static async calculateFee({
-    merchant_id,
-    store_id,
-    route_id,
+    merchantId,
+    storeId,
+    routeId,
     method,
     currency,
     amount,
     flow = 'transaction'
   }: {
-    merchant_id: string;
-    store_id?: string;
-    route_id?: string;
+    merchantId: string;
+    storeId?: string;
+    routeId?: string;
     method?: string;
     currency?: string;
     amount: number;
     flow?: string;
   }) {
     // Resolve the applicable fee policy (most specific match wins)
-    const policies = await prisma.fee_policies.findMany({
+    const policies = await prisma.feePolicy.findMany({
       where: {
-        merchant_id,
-        ...(store_id ? { store_id } : {}),
-        ...(route_id ? { route_id } : {}),
+        merchantId,
+        ...(storeId ? { storeId } : {}),
+        ...(routeId ? { routeId } : {}),
         ...(method ? { method } : {}),
         ...(currency ? { currency } : {}),
         flow,
-        effective_from: { lte: new Date() },
+        effectiveFrom: { lte: new Date() },
         ...(typeof currency !== 'undefined' ? { currency } : {}),
         OR: [
-          { effective_until: null },
-          { effective_until: { gte: new Date() } }
+          { effectiveUntil: null },
+          { effectiveUntil: { gte: new Date() } }
         ]
       },
       orderBy: [
-        { store_id: store_id ? 'desc' : 'asc' },
-        { route_id: route_id ? 'desc' : 'asc' },
+        { storeId: storeId ? 'desc' : 'asc' },
+        { routeId: routeId ? 'desc' : 'asc' },
         { method: method ? 'desc' : 'asc' },
         { currency: currency ? 'desc' : 'asc' },
-        { effective_from: 'desc' }
+        { effectiveFrom: 'desc' }
       ],
       take: 1
     });
@@ -510,25 +509,25 @@ export class Exec001CommercialService {
       return {
         success: true,
         data: {
-          fee_amount: 0,
-          net_amount: amount,
-          fee_policy_id: null,
-          percent_bps: 0,
-          fixed_minor_amount: 0
+          feeAmount: 0,
+          netAmount: amount,
+          feePolicyId: null,
+          percentBps: 0,
+          fixedMinorAmount: 0
         }
       };
     }
 
     const policy = policies[0];
-    const percentFee = (amount * policy.percent_bps) / 10000;
-    const fixedFee = policy.fixed_minor_amount / 100;
+    const percentFee = (amount * policy.percentBps) / 10000;
+    const fixedFee = policy.fixedMinorAmount / 100;
     let feeAmount = percentFee + fixedFee;
 
-    if (policy.min_fee_minor_amount !== null && feeAmount < policy.min_fee_minor_amount / 100) {
-      feeAmount = policy.min_fee_minor_amount / 100;
+    if (policy.minFeeMinorAmount !== null && feeAmount < policy.minFeeMinorAmount / 100) {
+      feeAmount = policy.minFeeMinorAmount / 100;
     }
-    if (policy.max_fee_minor_amount !== null && feeAmount > policy.max_fee_minor_amount / 100) {
-      feeAmount = policy.max_fee_minor_amount / 100;
+    if (policy.maxFeeMinorAmount !== null && feeAmount > policy.maxFeeMinorAmount / 100) {
+      feeAmount = policy.maxFeeMinorAmount / 100;
     }
 
     feeAmount = Math.round(feeAmount * 100) / 100;
@@ -537,14 +536,23 @@ export class Exec001CommercialService {
     return {
       success: true,
       data: {
-        fee_amount: feeAmount,
-        net_amount: netAmount,
-        fee_policy_id: policy.id,
-        percent_bps: policy.percent_bps,
-        fixed_minor_amount: policy.fixed_minor_amount
+        feeAmount: feeAmount,
+        netAmount: netAmount,
+        feePolicyId: policy.id,
+        percentBps: policy.percentBps,
+        fixedMinorAmount: policy.fixedMinorAmount
       }
     };
   }
 }
 
 export default Exec001CommercialService;
+
+
+
+
+
+
+
+
+

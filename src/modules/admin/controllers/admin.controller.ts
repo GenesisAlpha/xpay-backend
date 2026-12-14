@@ -6,6 +6,7 @@ import { resolveMerchantRole } from '../../../middleware/auth.middleware';
 import { redactVault, tryDecryptCredentials } from '../../../core/utils/vault-crypto';
 import { hashApiKey } from '../../../core/utils/api-key';
 import { majorToMinor } from '../../../core/utils/currency-units';
+import { releasePendingSettlements } from '../../finance/services/settlement-release.service';
 
 const ALLOWED_MERCHANT_STATUSES = new Set(['active', 'pending', 'suspended', 'blocked']);
 const ALLOWED_KYC_STATUSES = new Set(['not_submitted', 'pending', 'approved', 'rejected']);
@@ -935,54 +936,7 @@ export const releaseSettlements = async (req: Request, res: Response) => {
       });
     }
 
-    const where: Prisma.WalletMovementWhereInput = {
-      type: 'payment',
-      direction: 'in',
-      status: 'pendente'
-    };
-
-    if (movementIds.length > 0) where.id = { in: movementIds };
-    if (walletId) where.walletId = walletId;
-    if (merchantId) where.merchantId = merchantId;
-
-    const result = await prisma.$transaction(async tx => {
-      const pending = await tx.walletMovement.findMany({
-        where,
-        select: { id: true, walletId: true, amount: true }
-      });
-
-      if (pending.length === 0) {
-        return { releasedCount: 0, releasedAmount: 0, affectedWallets: [] as string[] };
-      }
-
-      const ids = pending.map(p => p.id);
-      const claim = await tx.walletMovement.updateMany({
-        where: { id: { in: ids }, status: 'pendente' },
-        data: { status: 'disponivel' }
-      });
-
-      const byWallet = new Map<string, number>();
-      let totalReleased = 0;
-
-      for (const item of pending) {
-        const amt = toNumber(item.amount);
-        totalReleased += amt;
-        byWallet.set(item.walletId, toNumber((byWallet.get(item.walletId) ?? 0) + amt));
-      }
-
-      for (const [wId, amt] of byWallet.entries()) {
-        await tx.wallet.update({
-          where: { id: wId },
-          data: { available: { increment: amt } }
-        });
-      }
-
-      return {
-        releasedCount: claim.count,
-        releasedAmount: toNumber(totalReleased),
-        affectedWallets: Array.from(byWallet.keys())
-      };
-    });
+    const result = await releasePendingSettlements({ movementIds, walletId, merchantId });
 
     return res.status(200).json({
       success: true,
