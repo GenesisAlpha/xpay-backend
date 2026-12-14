@@ -600,7 +600,7 @@ model NotificationOutbox {
   idempotencyKey String   @unique @map("idempotency_key")
   status         String   @default("pending")
   attempts       Int      @default(0)
-  maxAttempts    Int      @default(5)
+  maxAttempts    Int      @default(5) @map("max_attempts")
   nextRetryAt    DateTime? @map("next_retry_at")
   createdAt      DateTime @default(now()) @map("created_at")
   sentAt         DateTime? @map("sent_at")
