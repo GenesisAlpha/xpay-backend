@@ -490,6 +490,14 @@ export const handleStripeWebhook =
       const totalFee = new Prisma.Decimal(feeResult.data.feeAmount);
       const netAmount = new Prisma.Decimal(feeResult.data.netAmount);
 
+      /* Observer/Orchestrator separation: observer transactions are
+       * external observations only. They never create wallet movements
+       * or affect the Orchestrator wallet balance. */
+      const isObserverTransaction =
+        typeof transaction.metadata === 'object'
+        && transaction.metadata !== null
+        && (transaction.metadata as any).observer === true;
+
       let financialProcessingDone =
         false;
 
@@ -526,6 +534,11 @@ export const handleStripeWebhook =
                   where: sessionWhere,
                   data: { status: 'succeeded' }
                 });
+              }
+
+              /* Observer transactions: skip wallet/movement entirely. */
+              if (isObserverTransaction) {
+                return true;
               }
 
               const currencyUpper =
