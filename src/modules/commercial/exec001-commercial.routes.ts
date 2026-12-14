@@ -177,6 +177,9 @@ adminRouter.get('/billing/orders', async (req, res) => {
 adminRouter.post('/billing/orders/:id/approve', async (req, res) => {
   try {
     const result = await Exec001CommercialService.adminApproveBillingOrder(req as any, req.params.id, req.body);
+    if (!result.success) {
+      return res.status(400).json(result);
+    }
     res.json(result);
   } catch (error) {
     res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });

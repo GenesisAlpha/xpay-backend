@@ -272,7 +272,7 @@ export class Exec001CommercialService {
         updatedAt: new Date()
       }
     });
-    return { success: true, data: order };
+    return { success: true, data: updated };
   }
 
   /* ---------------------------------------------------------------
