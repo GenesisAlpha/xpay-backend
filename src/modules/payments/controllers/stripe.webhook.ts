@@ -15,6 +15,7 @@ import { tryDecryptCredentials } from '../../../core/utils/vault-crypto';
 
 import { currencyMinorUnitFactor, isZeroDecimalCurrency } from '../../../core/utils/currency-units';
 import { resolveLegacyCheckoutSession } from '../services/checkout-transaction.service';
+import { Exec001CommercialService } from '../../commercial/exec001-commercial.service';
 
 /*
  * Instance used exclusively for webhook signature verification —
@@ -441,13 +442,22 @@ export const handleStripeWebhook =
        * (e.g. 5.00 for €5.00) matching wallets and movements.
        */
       const amountMajor = transaction.amount;
-      const feeRate = storeProcessingMode === 'OBSERVER' ? 0 : 0.02;
 
-      const totalFee =
-        newStatus === 'succeeded'
-          ? amountMajor.times(String(feeRate)).toDecimalPlaces(isZeroDecimalCurrency(transaction.currency) ? 0 : 2)
-          : new Prisma.Decimal(0);
-      const netAmount = amountMajor.minus(totalFee);
+      /* Fee Engine: Net = Gross - XPAY Fees (fees include provider cost).
+       * Replaces the previous fixed 2% Orchestrator fee. */
+      const feeResult = await Exec001CommercialService.calculateFee({
+        merchantId: transaction.merchantId,
+        storeId: transaction.storeId ?? undefined,
+        routeId: undefined,
+        method: transaction.method,
+        currency: transaction.currency,
+        amount: amountMajor.toNumber(),
+        flow: 'transaction'
+      });
+
+      const feePolicyId = feeResult.data.feePolicyId ?? null;
+      const totalFee = new Prisma.Decimal(feeResult.data.feeAmount);
+      const netAmount = new Prisma.Decimal(feeResult.data.netAmount);
 
       let financialProcessingDone =
         false;
@@ -471,7 +481,12 @@ export const handleStripeWebhook =
                   status: 'succeeded',
                   providerId: providerPiId,
                   fee: totalFee,
-                  rawResponse: safeResponse
+                  rawResponse: {
+                    ...safeResponse,
+                    feePolicyId,
+                    feeAmount: totalFee.toNumber(),
+                    netAmount: netAmount.toNumber()
+                  }
                 }
               });
               if (claim.count === 0) return false;
@@ -542,7 +557,8 @@ export const handleStripeWebhook =
                       amountMajor.toNumber(),
                     fee:
                       totalFee.toNumber(),
-                    netAmount: netAmount.toNumber()
+                    netAmount: netAmount.toNumber(),
+                    feePolicyId
                   }
                 }
               });
