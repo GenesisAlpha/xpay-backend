@@ -218,23 +218,31 @@ export class Exec001CommercialService {
      * order.amount when the license is granted. */
     const { priceCents: _strippedPriceCents, ...sanitizedSnapshot } = entitlementSnapshot;
 
-    const order = await prisma.platformBillingOrder.create({
-      data: {
-        merchantId: merchantId,
-        railId: railId || null,
-        orderReference,
-        amount: Number(amount),
-        currency,
-        entitlementSnapshot: sanitizedSnapshot,
-        idempotencyKey,
-        state: 'created',
-        quoteExpiry: quoteExpiry ? new Date(quoteExpiry) : null
-      },
-      include: {
-        rail: { select: { id: true, rail: true, isActive: true } }
+    try {
+      const order = await prisma.platformBillingOrder.create({
+        data: {
+          merchantId: merchantId,
+          railId: railId || null,
+          orderReference,
+          amount: Number(amount),
+          currency,
+          entitlementSnapshot: sanitizedSnapshot,
+          idempotencyKey,
+          state: 'created',
+          quoteExpiry: quoteExpiry ? new Date(quoteExpiry) : null
+        },
+        include: {
+          rail: { select: { id: true, rail: true, isActive: true } }
+        }
+      });
+      return { success: true, data: order };
+    } catch (error: any) {
+      /* Idempotency: duplicate idempotencyKey or orderReference is a client error, not a server error. */
+      if (error?.code === 'P2002' || error?.message?.includes('Unique constraint')) {
+        return { success: false, error: { code: 'BAD_REQUEST', message: 'Order with this idempotencyKey or orderReference already exists.' } };
       }
-    });
-    return { success: true, data: order };
+      throw error;
+    }
   }
 
   static async declarePayment(req: AuthRequest, orderId: string, body: any) {

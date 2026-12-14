@@ -1,0 +1,5 @@
+fix(commercial): handle duplicate idempotencyKey with 400 instead of 500
+
+Wrap platformBillingOrder.create in try/catch; on Prisma P2002 unique
+constraint return BAD_REQUEST 400 instead of unhandled 500. Idempotent
+billing order creation is client-safe on retry.
