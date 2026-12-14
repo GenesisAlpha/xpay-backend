@@ -348,9 +348,13 @@ export const handleStripeWebhook =
       }
 
       /* Catch-all para modo Observer: pagamentos Stripe sem xpay_transaction_id
-       * e sem xpay_observer_store_code ainda sao atribuidos ao merchant observador
+       * e sem xpay_observer_store_code sao atribuidos ao merchant observador
        * (LBusiness), pois partilham a mesma conta Stripe e todo o fluxo nao-orquestrado
        * e considerado deles nesta fase.
+       *
+       * GUARDA DE SEGURANCA: apenas atribui se o signer do webhook corresponder
+       * a um gateway vault do merchant LBusiness. Nao atribuimos pagamentos de
+       * contas Stripe desconhecidas ao LBusiness por defeito.
        */
       if (!transaction && !observerStoreCode) {
         const observerStore = await prisma.store.findFirst({
@@ -359,6 +363,31 @@ export const handleStripeWebhook =
         });
 
         if (observerStore) {
+          /* Verificar se o signer pertence a um vault do merchant LBusiness */
+          const lbusinessVaults = await prisma.gatewayVault.findMany({
+            where: {
+              merchantId: observerStore.merchantId,
+              provider: { contains: 'stripe', mode: 'insensitive' },
+              isActive: true
+            },
+            select: { id: true }
+          });
+
+          const lbusinessVaultIds = new Set(lbusinessVaults.map(v => v.id));
+          const signerMatchesLBusiness = lbusinessVaultIds.size > 0
+            && Array.from(signer.vaultIds).some(vaultId => lbusinessVaultIds.has(vaultId));
+
+          if (!signerMatchesLBusiness) {
+            logger.warn('stripe_webhook_catchall_rejected', {
+              reason: 'signer_not_lbusiness_vault',
+              eventId: event.id,
+              providerPiId: paymentIntent.id,
+              signerVaultIds: Array.from(signer.vaultIds),
+              lbusinessVaultIds: Array.from(lbusinessVaultIds)
+            });
+            return res.status(200).json({ received: true, ignored: true });
+          }
+
           transaction = await prisma.transaction.create({
             data: {
               merchantId: observerStore.merchantId,
@@ -375,7 +404,8 @@ export const handleStripeWebhook =
               metadata: {
                 observer: true,
                 observerStoreCode: 'LBusiness',
-                source: 'stripe_webhook_catchall'
+                source: 'stripe_webhook_catchall',
+                signerVerified: true
               },
               rawRequest: { paymentIntentId: paymentIntent.id }
             }
@@ -384,7 +414,8 @@ export const handleStripeWebhook =
           logger.info('stripe_webhook_observer_catchall', {
             transactionId: transaction!.id,
             merchantId: observerStore.merchantId,
-            providerPiId: paymentIntent.id
+            providerPiId: paymentIntent.id,
+            signerVerified: true
           });
         }
       }
