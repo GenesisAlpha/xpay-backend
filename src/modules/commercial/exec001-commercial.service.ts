@@ -653,7 +653,54 @@ export class Exec001CommercialService {
         updatedAt: new Date()
       }
     });
+
+    await prisma.commercialAuditEvent.create({
+      data: {
+        actorId: resolverId,
+        action: 'RISK_CASE_RESOLVED',
+        targetId: caseId,
+        details: { previousStatus: null, status, resolution, riskCaseId: caseId }
+      }
+    });
+
     return { success: true, data: riskCase };
+  }
+
+  static async adminReleaseRiskHold(req: AuthRequest, holdId: string, body: any) {
+    const { releasedBy } = body;
+    const actorId = (req as AuthRequest).merchantId || (req as any).user?.id;
+
+    const hold = await prisma.riskHold.findUnique({
+      where: { id: holdId },
+      include: { riskCase: true }
+    });
+    if (!hold) {
+      return { success: false, error: { code: 'NOT_FOUND', message: 'Risk hold not found.' } };
+    }
+
+    if (hold.status !== 'active') {
+      return { success: false, error: { code: 'BAD_REQUEST', message: `Hold is not active (current: ${hold.status}).` } };
+    }
+
+    const updated = await prisma.riskHold.update({
+      where: { id: holdId },
+      data: {
+        status: 'released',
+        releasedAt: new Date(),
+        releasedBy: releasedBy || actorId
+      }
+    });
+
+    await prisma.commercialAuditEvent.create({
+      data: {
+        actorId,
+        action: 'RISK_HOLD_RELEASED',
+        targetId: holdId,
+        details: { riskHoldId: holdId, riskCaseId: hold.riskCaseId, walletId: hold.walletId, amount: hold.amount, currency: hold.currency }
+      }
+    });
+
+    return { success: true, data: updated };
   }
 
   /* ---------------------------------------------------------------

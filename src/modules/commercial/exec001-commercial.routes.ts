@@ -246,6 +246,18 @@ adminRouter.patch('/risk-cases/:id/resolve', async (req, res) => {
   }
 });
 
+adminRouter.post('/risk-holds/:id/release', async (req, res) => {
+  try {
+    const result = await Exec001CommercialService.adminReleaseRiskHold(req as any, req.params.id, req.body);
+    if (!result.success) {
+      return res.status(400).json(result);
+    }
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
 adminRouter.get('/merchant-communications', async (req, res) => {
   try {
     const result = await Exec001CommercialService.adminListMerchantCommunications(req as any);
