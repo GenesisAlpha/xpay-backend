@@ -95,6 +95,11 @@ const sanitizePaymentIntent = (
       paymentIntent
         ?.metadata
         ?.merchant_reference ??
+      null,
+    observerStoreCode:
+      paymentIntent
+        ?.metadata
+        ?.xpay_observer_store_code ??
       null
   }
 });
@@ -301,11 +306,96 @@ export const handleStripeWebhook =
               : eventObject?.payment_intent?.id ?? null)
           : (typeof eventObject?.id === 'string' ? eventObject.id : null);
 
-      const transaction = metaTxId
+      const observerStoreCode =
+        paymentIntent
+          ?.metadata
+          ?.xpay_observer_store_code ?? null;
+
+      let transaction = metaTxId
         ? await prisma.transaction.findUnique({ where: { id: String(metaTxId) } })
         : providerPiId
           ? await prisma.transaction.findFirst({ where: { providerId: String(providerPiId) } })
           : null;
+
+      if (!transaction && observerStoreCode) {
+        const observerStore = await prisma.store.findFirst({
+          where: { storeCode: observerStoreCode, processingMode: 'OBSERVER' },
+          include: { merchant: true }
+        });
+
+        if (observerStore) {
+          transaction = await prisma.transaction.create({
+            data: {
+              merchantId: observerStore.merchantId,
+              storeId: observerStore.id,
+              reference: `obs_${paymentIntent.id}`,
+              customerEmail: paymentIntent?.metadata?.customer_email ?? null,
+              customer: paymentIntent?.metadata?.customer_name ?? null,
+              amount: Number(((paymentIntent?.amount ?? 0) / 100).toFixed(2)),
+              currency: (paymentIntent?.currency ?? 'eur').toUpperCase(),
+              status: 'pending',
+              method: 'card',
+              gateway: 'stripe',
+              providerId: paymentIntent.id,
+              metadata: {
+                observer: true,
+                observerStoreCode: observerStoreCode,
+                source: 'stripe_webhook_fallback'
+              },
+              rawRequest: { paymentIntentId: paymentIntent.id }
+            }
+          });
+
+          logger.info('stripe_webhook_observer_fallback', {
+            transactionId: transaction.id,
+            storeCode: observerStoreCode,
+            merchantId: observerStore.merchantId,
+            providerPiId: paymentIntent.id
+          });
+        }
+      }
+
+      /* Catch-all para modo Observer: pagamentos Stripe sem xpay_transaction_id
+       * e sem xpay_observer_store_code ainda sao atribuidos ao merchant observador
+       * (LBusiness), pois partilham a mesma conta Stripe e todo o fluxo nao-orquestrado
+       * e considerado deles nesta fase.
+       */
+      if (!transaction && !observerStoreCode) {
+        const observerStore = await prisma.store.findFirst({
+          where: { storeCode: 'LBusiness', processingMode: 'OBSERVER' },
+          include: { merchant: true }
+        });
+
+        if (observerStore) {
+          transaction = await prisma.transaction.create({
+            data: {
+              merchantId: observerStore.merchantId,
+              storeId: observerStore.id,
+              reference: `obs_${paymentIntent.id}`,
+              customerEmail: paymentIntent?.metadata?.customer_email ?? null,
+              customer: paymentIntent?.metadata?.customer_name ?? null,
+              amount: Number(((paymentIntent?.amount ?? 0) / 100).toFixed(2)),
+              currency: (paymentIntent?.currency ?? 'eur').toUpperCase(),
+              status: 'pending',
+              method: 'card',
+              gateway: 'stripe',
+              providerId: paymentIntent.id,
+              metadata: {
+                observer: true,
+                observerStoreCode: 'LBusiness',
+                source: 'stripe_webhook_catchall'
+              },
+              rawRequest: { paymentIntentId: paymentIntent.id }
+            }
+          });
+
+          logger.info('stripe_webhook_observer_catchall', {
+            transactionId: transaction.id,
+            merchantId: observerStore.merchantId,
+            providerPiId: paymentIntent.id
+          });
+        }
+      }
 
       if (!transaction) {
         logger.warn(
@@ -327,6 +417,21 @@ export const handleStripeWebhook =
 
       const transactionId = transaction.id;
 
+      /* Resolver processingMode da store para definir a taxa XPAY.
+       * Modo Observer: feeRate = 0 (sem taxa XPAY, apenas margem de 1%).
+       * Modo Orquestrado: feeRate = 0.02 (2% taxa XPAY).
+       */
+      let storeProcessingMode = 'ORCHESTRATED';
+      if (transaction.storeId) {
+        const store = await prisma.store.findUnique({
+          where: { id: transaction.storeId },
+          select: { processingMode: true }
+        });
+        if (store) {
+          storeProcessingMode = store.processingMode;
+        }
+      }
+
       const newStatus =
         mapEventStatus(event.type);
 
@@ -342,7 +447,7 @@ export const handleStripeWebhook =
       const amountMajor =
         Number(transaction.amount);
 
-      const feeRate = 0.02;
+      const feeRate = storeProcessingMode === 'OBSERVER' ? 0 : 0.02;
 
       const totalFee =
         newStatus === 'succeeded'

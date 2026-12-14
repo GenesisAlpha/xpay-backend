@@ -23,11 +23,17 @@ const buildStoreIntegration = (store: {
   storeCode: string;
   status: string;
   routingRules: unknown;
+  processingMode?: string;
+  observerConfig?: unknown;
 }) => {
   const isActive = store.status === 'active';
+  const processingMode = store.processingMode === 'OBSERVER' ? ('OBSERVER' as const) : ('ORCHESTRATED' as const);
+  const observerCfg = store.observerConfig && typeof store.observerConfig === 'object' && !Array.isArray(store.observerConfig)
+    ? (store.observerConfig as Record<string, unknown>)
+    : {};
   return {
     runtimeGeneration: 'VNEXT' as const,
-    processingMode: 'ORCHESTRATED' as const,
+    processingMode,
     activationState: isActive ? ('ACTIVE' as const) : ('DRAFT' as const),
     effectiveFrom: null,
     legacyCompatibility: true,
@@ -44,9 +50,10 @@ const buildStoreIntegration = (store: {
       accountRef: 'stripe_platform'
     },
     observer: {
-      endpointId: null,
-      syncStatus: 'SYNCED',
-      status: 'ACTIVE'
+      endpointId: observerCfg.endpointId ?? null,
+      syncStatus: observerCfg.syncStatus ?? 'SYNCED',
+      status: processingMode === 'OBSERVER' ? ('OBSERVER' as const) : ('ACTIVE' as const),
+      config: observerCfg
     },
     webhookManagement: 'XPAY' as const
   };
@@ -105,7 +112,7 @@ export const listStoreControlStores = async (req: AuthRequest, res: Response) =>
   const stores = await prisma.store.findMany({
     where: { merchantId },
     orderBy: { createdAt: 'asc' },
-    select: { id: true, storeCode: true, name: true, domain: true, status: true, currency: true, routingRules: true }
+    select: { id: true, storeCode: true, name: true, domain: true, status: true, currency: true, routingRules: true, processingMode: true, observerConfig: true }
   });
 
   return res.json({
@@ -131,7 +138,7 @@ export const getStoreIntegration = async (req: AuthRequest, res: Response) => {
   const storeId = String(req.params.storeId ?? '');
   const store = await prisma.store.findFirst({
     where: { id: storeId, merchantId },
-    select: { id: true, storeCode: true, status: true, routingRules: true }
+    select: { id: true, storeCode: true, status: true, routingRules: true, processingMode: true, observerConfig: true }
   });
 
   if (!store) {

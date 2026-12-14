@@ -154,6 +154,8 @@ model Store {
   routingRules Json?    @map("routing_rules")
   logoUrl      String?  @map("logo_url")
   theme        String   @default("light")
+  processingMode String @default("ORCHESTRATED") @map("processing_mode") // ORCHESTRATED | OBSERVER
+  observerConfig Json?   @map("observer_config") // { stripeAccountId, webhookSecret, observerMerchantEmail, storeCode }
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   merchant         Merchant          @relation(fields: [merchantId], references: [id], onDelete: Cascade)
