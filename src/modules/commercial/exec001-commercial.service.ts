@@ -213,6 +213,11 @@ export class Exec001CommercialService {
       return { success: false, error: { code: 'BAD_REQUEST', message: 'orderReference, amount, currency and idempotencyKey are required.' } };
     }
 
+    /* priceCents is server-authorized only. Strip any client-defined
+     * price from the entitlement snapshot; the price is set from
+     * order.amount when the license is granted. */
+    const { priceCents: _strippedPriceCents, ...sanitizedSnapshot } = entitlementSnapshot;
+
     const order = await prisma.platformBillingOrder.create({
       data: {
         merchantId: merchantId,
@@ -220,7 +225,7 @@ export class Exec001CommercialService {
         orderReference,
         amount: Number(amount),
         currency,
-        entitlementSnapshot,
+        entitlementSnapshot: sanitizedSnapshot,
         idempotencyKey,
         state: 'created',
         quoteExpiry: quoteExpiry ? new Date(quoteExpiry) : null
@@ -289,7 +294,6 @@ export class Exec001CommercialService {
       validFrom,
       validUntil,
       grantType = 'free',
-      priceCents,
       currency = 'EUR',
       termsVersion
     } = body;
@@ -298,6 +302,9 @@ export class Exec001CommercialService {
       return { success: false, error: { code: 'BAD_REQUEST', message: 'merchantId is required.' } };
     }
 
+    /* priceCents is server-authorized only. Clients must not define
+     * their own license price. It is set when the license is granted
+     * from a verified billing order (order.amount). */
     const scope = await prisma.licenseScope.create({
       data: {
         merchantId,
@@ -310,7 +317,7 @@ export class Exec001CommercialService {
         validFrom: validFrom ? new Date(validFrom) : new Date(),
         validUntil: validUntil ? new Date(validUntil) : null,
         grantType,
-        priceCents: priceCents || null,
+        priceCents: null,
         currency,
         termsVersion: termsVersion || null
       },
@@ -323,7 +330,7 @@ export class Exec001CommercialService {
   }
 
   static async adminUpdateLicenseScope(req: AuthRequest, scopeId: string, body: any) {
-    const { status, tier, route, methods, currencies, validUntil, grantType, priceCents, currency } = body;
+    const { status, tier, route, methods, currencies, validUntil, grantType, currency } = body;
     const scope = await prisma.licenseScope.update({
       where: { id: scopeId },
       data: {
@@ -334,7 +341,6 @@ export class Exec001CommercialService {
         ...(currencies !== undefined ? { currencies } : {}),
         ...(validUntil !== undefined ? { validUntil: new Date(validUntil) } : {}),
         ...(grantType !== undefined ? { grantType } : {}),
-        ...(priceCents !== undefined ? { priceCents } : {}),
         ...(currency !== undefined ? { currency } : {}),
         updatedAt: new Date()
       }
