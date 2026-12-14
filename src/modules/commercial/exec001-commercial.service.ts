@@ -834,34 +834,66 @@ export class Exec001CommercialService {
           netAmount: amount,
           feePolicyId: null,
           percentBps: 0,
-          fixedMinorAmount: 0
+          fixedMinorAmount: 0,
+          commercialSnapshot: null
         }
       };
     }
 
     const policy = policies[0];
-    const percentFee = (amount * policy.percentBps) / 10000;
-    const fixedFee = policy.fixedMinorAmount / 100;
-    let feeAmount = percentFee + fixedFee;
 
-    if (policy.minFeeMinorAmount !== null && feeAmount < policy.minFeeMinorAmount / 100) {
-      feeAmount = policy.minFeeMinorAmount / 100;
+    /* Monetary precision: use Prisma.Decimal for all monetary calculations
+     * to avoid floating-point rounding errors. Amounts are in major units
+     * (e.g. 100.00 for €100.00). */
+    const amountDecimal = new Prisma.Decimal(amount);
+    const percentBpsDecimal = new Prisma.Decimal(policy.percentBps);
+    const fixedFeeDecimal = new Prisma.Decimal(policy.fixedMinorAmount).div(100);
+
+    const percentFee = amountDecimal.times(percentBpsDecimal).div(10000);
+    let feeAmount = percentFee.plus(fixedFeeDecimal);
+
+    if (policy.minFeeMinorAmount !== null) {
+      const minFee = new Prisma.Decimal(policy.minFeeMinorAmount).div(100);
+      if (feeAmount.lessThan(minFee)) {
+        feeAmount = minFee;
+      }
     }
-    if (policy.maxFeeMinorAmount !== null && feeAmount > policy.maxFeeMinorAmount / 100) {
-      feeAmount = policy.maxFeeMinorAmount / 100;
+    if (policy.maxFeeMinorAmount !== null) {
+      const maxFee = new Prisma.Decimal(policy.maxFeeMinorAmount).div(100);
+      if (feeAmount.greaterThan(maxFee)) {
+        feeAmount = maxFee;
+      }
     }
 
-    feeAmount = Math.round(feeAmount * 100) / 100;
-    const netAmount = Math.round((amount - feeAmount) * 100) / 100;
+    /* Round to 2 decimal places using Decimal arithmetic. */
+    feeAmount = feeAmount.toDecimalPlaces(2);
+    const netAmount = amountDecimal.minus(feeAmount).toDecimalPlaces(2);
+
+    /* Commercial snapshot: full policy terms at time of calculation,
+     * stored for audit and reconciliation. */
+    const commercialSnapshot = {
+      feePolicyId: policy.id,
+      percentBps: policy.percentBps,
+      fixedMinorAmount: policy.fixedMinorAmount,
+      minFeeMinorAmount: policy.minFeeMinorAmount ?? null,
+      maxFeeMinorAmount: policy.maxFeeMinorAmount ?? null,
+      feePayer: policy.feePayer,
+      effectiveFrom: policy.effectiveFrom,
+      effectiveUntil: policy.effectiveUntil ?? null,
+      volumeTiers: policy.volumeTiers,
+      country: policy.country ?? null,
+      calculatedAt: new Date()
+    };
 
     return {
       success: true,
       data: {
-        feeAmount: feeAmount,
-        netAmount: netAmount,
+        feeAmount: feeAmount.toNumber(),
+        netAmount: netAmount.toNumber(),
         feePolicyId: policy.id,
         percentBps: policy.percentBps,
-        fixedMinorAmount: policy.fixedMinorAmount
+        fixedMinorAmount: policy.fixedMinorAmount,
+        commercialSnapshot
       }
     };
   }
