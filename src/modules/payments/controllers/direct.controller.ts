@@ -15,6 +15,7 @@ import { createStripeClient } from '../../../core/utils/stripe-client';
 
 import { currencyMinorUnitFactor, isZeroDecimalCurrency } from '../../../core/utils/currency-units';
 import { isStripeRetryExpired, jsonRecord, PaymentReconciliationRequired } from '../services/checkout-transaction.service';
+import { resolveProviderRouteV2, type RoutingV2Request } from '../../routing/services/provider-routing-v2.service';
 
 const normalizePaymentMethod = (
   value: unknown
@@ -368,6 +369,20 @@ export const processDirectCharge =
 
       const store = keyRecord.store;
 
+      /* --- Routing Engine (V2) ---
+       * Resolve the provider route before selecting a gateway vault.
+       * Validates eligibility (method, currency, amount limits) before any
+       * provider call. Persists the routing decision as a PaymentAttempt. */
+      const routingRequest: RoutingV2Request = {
+        merchantId: store.merchantId,
+        storeId: store.id,
+        method: rawMethod,
+        currency: currencyUpper,
+        amountMinor,
+        environment: keyRecord.environment as 'test' | 'live'
+      };
+      const routing = await resolveProviderRouteV2(routingRequest);
+
       const idempotencyHeader = req.headers['idempotency-key'];
       const generatedReference = typeof idempotencyHeader === 'string' && idempotencyHeader.trim()
         ? `REQ-${createHash('sha256').update(store.id).update(':').update(idempotencyHeader.trim()).digest('hex')}`
@@ -428,8 +443,27 @@ export const processDirectCharge =
       const targetProvider =
         routingRules[rawMethod];
 
+      /* --- V2 Routing Engine integration ---
+       * When the store has V2 routing enabled and a candidate is selected,
+       * use the resolved provider account's gateway vault. Otherwise fall
+       * back to legacy vault selection. */
+      let v2SelectedVault = null;
+      let routeId = null;
+      let routeVersionId = null;
+      let providerAccountId = null;
+
+      if (routing.mode === 'v2' && routing.selected && routing.selected.gatewayVaultId) {
+        const selected = routing.selected;
+        const v2Vault = availableVaults.find(v => v.id === selected.gatewayVaultId);
+        if (v2Vault) {
+          v2SelectedVault = v2Vault;
+          providerAccountId = selected.providerAccountId;
+        }
+      }
+
       let gatewayVault =
-        targetProvider
+        v2SelectedVault ??
+        (targetProvider
           ? availableVaults.find(
               vault =>
                 vault.provider
@@ -437,7 +471,7 @@ export const processDirectCharge =
                 targetProvider
                   .toLowerCase()
             )
-          : undefined;
+          : undefined);
 
       /*
        * Métodos locais Stripe:
@@ -501,6 +535,26 @@ export const processDirectCharge =
       if (transaction) {
         gatewayVault = availableVaults.find(vault => vault.id === transaction?.gatewayVaultId);
         if (!gatewayVault) throw new PaymentReconciliationRequired();
+      }
+
+      /* Persist routing decision as a PaymentAttempt for audit and reconciliation. */
+      if (!transaction && gatewayVault) {
+        const paymentAttempt = await prisma.paymentAttempt.create({
+          data: {
+            merchantId: store.merchantId,
+            storeId: store.id,
+            routeId: routeId || null,
+            routeVersionId: routeVersionId || null,
+            providerAccountId: providerAccountId || null,
+            amount: amountMajor,
+            currency: currencyUpper,
+            feePolicyId: null,
+            feeAmount: new Prisma.Decimal(0),
+            netAmount: amountMajor,
+            idempotencyKey: `xpay_direct_${merchantReference}`,
+            status: 'pending'
+          }
+        });
       }
 
       if (!gatewayVault) {
