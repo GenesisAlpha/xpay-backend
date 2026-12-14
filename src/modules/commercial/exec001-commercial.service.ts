@@ -361,13 +361,30 @@ export class Exec001CommercialService {
     const { evidenceRef } = body;
     const approverId = (req as AuthRequest).merchantId || (req as any).user?.id;
 
-    const order = await prisma.platformBillingOrder.update({
+    const order = await prisma.platformBillingOrder.findUnique({
+      where: { id: orderId }
+    });
+    if (!order) {
+      return { success: false, error: { code: 'NOT_FOUND', message: 'Billing order not found.' } };
+    }
+
+    /* Payment must be declared and confirmed before admin can verify.
+     * Declared != confirmed: merchant declares, agent confirms with evidence, admin verifies. */
+    if (order.state !== 'payment_declared' && order.state !== 'under_review') {
+      return { success: false, error: { code: 'BAD_REQUEST', message: `Order must be payment_declared or under_review (current: ${order.state}).` } };
+    }
+
+    if (!evidenceRef) {
+      return { success: false, error: { code: 'BAD_REQUEST', message: 'evidenceRef is required for payment verification.' } };
+    }
+
+    const updated = await prisma.platformBillingOrder.update({
       where: { id: orderId },
       data: {
         state: 'payment_verified',
         approvedBy: approverId,
         approvedAt: new Date(),
-        evidenceRef: evidenceRef || null,
+        evidenceRef,
         updatedAt: new Date()
       },
       include: {
@@ -393,94 +410,99 @@ export class Exec001CommercialService {
     const approverId = (req as AuthRequest).merchantId || (req as any).user?.id;
     const snapshot = order.entitlementSnapshot as any || {};
 
-    /* CommercialLicense is the canonical license engine (superset of LicenseScope).
-     * Create it first, then link LicenseScope to it. */
-    const commercialLicense = await prisma.commercialLicense.create({
-      data: {
-        merchantId: order.merchantId,
-        storeId: snapshot.storeId || null,
-        planCode: snapshot.planCode || 'FREE',
-        planVersion: snapshot.planVersion ?? 1,
-        status: 'ACTIVE',
-        validFrom: new Date(),
-        validUntil: snapshot.validUntil ? new Date(snapshot.validUntil) : null,
-        routes: Array.isArray(snapshot.route) ? snapshot.route : [],
-        methods: Array.isArray(snapshot.methods) ? snapshot.methods : [],
-        currencies: Array.isArray(snapshot.currencies) ? snapshot.currencies : [],
-        tier: snapshot.tier || 'starter',
-        grantType: 'paid',
-        priceCents: order.amount,
-        currency: order.currency,
-        termsVersion: snapshot.termsVersion || null
-      }
-    });
-
-    const license = await prisma.licenseScope.create({
-      data: {
-        merchantId: order.merchantId,
-        storeId: snapshot.storeId || null,
-        commercialLicenseId: commercialLicense.id,
-        routes: Array.isArray(snapshot.route) ? snapshot.route : [],
-        methods: Array.isArray(snapshot.methods) ? snapshot.methods : [],
-        currencies: Array.isArray(snapshot.currencies) ? snapshot.currencies : [],
-        tier: snapshot.tier || 'starter',
-        status: 'active',
-        grantType: 'paid',
-        priceCents: order.amount,
-        currency: order.currency,
-        termsVersion: snapshot.termsVersion || null,
-        validFrom: new Date(),
-        validUntil: snapshot.validUntil ? new Date(snapshot.validUntil) : null
-      }
-    });
-
-    await prisma.commercialAuditEvent.create({
-      data: {
-        actorId: approverId,
-        action: 'LICENSE_GRANTED',
-        targetId: commercialLicense.id,
-        details: {
-          commercialLicenseId: commercialLicense.id,
-          licenseScopeId: license.id,
+    /* Atomic: license grant + order activation + audit + outbox all succeed or none. */
+    const result = await prisma.$transaction(async tx => {
+      /* CommercialLicense is the canonical license engine (superset of LicenseScope).
+       * Create it first, then link LicenseScope to it. */
+      const commercialLicense = await tx.commercialLicense.create({
+        data: {
           merchantId: order.merchantId,
-          planCode: commercialLicense.planCode,
-          planVersion: commercialLicense.planVersion,
-          routes: commercialLicense.routes,
-          methods: commercialLicense.methods,
-          currencies: commercialLicense.currencies
+          storeId: snapshot.storeId || null,
+          planCode: snapshot.planCode || 'FREE',
+          planVersion: snapshot.planVersion ?? 1,
+          status: 'ACTIVE',
+          validFrom: new Date(),
+          validUntil: snapshot.validUntil ? new Date(snapshot.validUntil) : null,
+          routes: Array.isArray(snapshot.route) ? snapshot.route : [],
+          methods: Array.isArray(snapshot.methods) ? snapshot.methods : [],
+          currencies: Array.isArray(snapshot.currencies) ? snapshot.currencies : [],
+          tier: snapshot.tier || 'starter',
+          grantType: 'paid',
+          priceCents: order.amount,
+          currency: order.currency,
+          termsVersion: snapshot.termsVersion || null
         }
-      }
-    });
+      });
 
-    const updated = await prisma.platformBillingOrder.update({
-      where: { id: orderId },
-      data: {
-        state: 'active',
-        commercialLicenseId: commercialLicense.id,
-        updatedAt: new Date()
-      }
-    });
-
-    /* Telegram notification via outbox */
-    await prisma.notificationOutbox.create({
-      data: {
-        channel: 'telegram',
-        recipientRef: order.merchantId,
-        payload: {
-          type: 'license_granted',
-          orderId,
-          commercialLicenseId: commercialLicense.id,
-          licenseScopeId: license.id,
+      const license = await tx.licenseScope.create({
+        data: {
           merchantId: order.merchantId,
-          amount: order.amount,
-          currency: order.currency
-        },
-        idempotencyKey: `license_granted_${orderId}`,
-        status: 'pending'
-      }
+          storeId: snapshot.storeId || null,
+          commercialLicenseId: commercialLicense.id,
+          routes: Array.isArray(snapshot.route) ? snapshot.route : [],
+          methods: Array.isArray(snapshot.methods) ? snapshot.methods : [],
+          currencies: Array.isArray(snapshot.currencies) ? snapshot.currencies : [],
+          tier: snapshot.tier || 'starter',
+          status: 'active',
+          grantType: 'paid',
+          priceCents: order.amount,
+          currency: order.currency,
+          termsVersion: snapshot.termsVersion || null,
+          validFrom: new Date(),
+          validUntil: snapshot.validUntil ? new Date(snapshot.validUntil) : null
+        }
+      });
+
+      await tx.commercialAuditEvent.create({
+        data: {
+          actorId: approverId,
+          action: 'LICENSE_GRANTED',
+          targetId: commercialLicense.id,
+          details: {
+            commercialLicenseId: commercialLicense.id,
+            licenseScopeId: license.id,
+            merchantId: order.merchantId,
+            planCode: commercialLicense.planCode,
+            planVersion: commercialLicense.planVersion,
+            routes: commercialLicense.routes,
+            methods: commercialLicense.methods,
+            currencies: commercialLicense.currencies
+          }
+        }
+      });
+
+      const updated = await tx.platformBillingOrder.update({
+        where: { id: orderId },
+        data: {
+          state: 'active',
+          commercialLicenseId: commercialLicense.id,
+          updatedAt: new Date()
+        }
+      });
+
+      /* Telegram notification via outbox */
+      await tx.notificationOutbox.create({
+        data: {
+          channel: 'telegram',
+          recipientRef: order.merchantId,
+          payload: {
+            type: 'license_granted',
+            orderId,
+            commercialLicenseId: commercialLicense.id,
+            licenseScopeId: license.id,
+            merchantId: order.merchantId,
+            amount: order.amount,
+            currency: order.currency
+          },
+          idempotencyKey: `license_granted_${orderId}`,
+          status: 'pending'
+        }
+      });
+
+      return { license, commercialLicense, order: updated };
     });
 
-    return { success: true, data: { license, commercialLicense, order: updated } };
+    return { success: true, data: result };
   }
 
   /* ---------------------------------------------------------------
