@@ -42,6 +42,10 @@ before(async () => {
     INSERT INTO platform_billing_rails (id, rail, beneficiary_ref, config_json, is_active, created_at, updated_at)
     VALUES (${rail}::uuid, 'pix_brl', 'PIX_TEST_12345', '{}', true, now(), now())
   `;
+  await prisma.$executeRaw`
+    INSERT INTO commercial_plan_versions (code, version, name, billing_kind, feature_codes, published_at)
+    VALUES ('STARTER', 1, 'Starter Plan', 'flat', '["checkout", "card"]', now())
+  `;
 
   server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
