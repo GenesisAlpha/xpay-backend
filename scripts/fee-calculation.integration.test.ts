@@ -77,14 +77,14 @@ test('Fee Engine: Net = Gross - XPAY Fees, fees include provider cost', async ()
   /* Minimum fee: 10.00 EUR with 2% (0.20) + fixed 0.30 = 0.50, but min is 1.00 */
   const minRes = await request(`/api/v1/commercial-exec001/admin/fee/calculate?merchantId=${merchant}&storeId=${store}&method=card&currency=EUR&amount=10&flow=transaction`, admin);
   assert.equal(minRes.status, 200);
-  assert.equal(minRes.data.feeAmount, 1.00);
-  assert.equal(minRes.data.netAmount, 9.00);
+  assert.equal(minRes.body.data.feeAmount, 1.00);
+  assert.equal(minRes.body.data.netAmount, 9.00);
 
   /* Maximum fee: 10000.00 EUR with 2% (200.00) + fixed 0.30 = 200.30, but max is 50.00 */
   const maxRes = await request(`/api/v1/commercial-exec001/admin/fee/calculate?merchantId=${merchant}&storeId=${store}&method=card&currency=EUR&amount=10000&flow=transaction`, admin);
   assert.equal(maxRes.status, 200);
-  assert.equal(maxRes.data.feeAmount, 50.00);
-  assert.equal(maxRes.data.netAmount, 9950.00);
+  assert.equal(maxRes.body.data.feeAmount, 50.00);
+  assert.equal(maxRes.body.data.netAmount, 9950.00);
 
   /* No matching policy: zero fee */
   const noPolicy = await request(`/api/v1/commercial-exec001/admin/fee/calculate?merchantId=${merchant}&storeId=${store}&method=pix&currency=BRL&amount=100&flow=transaction`, admin);
