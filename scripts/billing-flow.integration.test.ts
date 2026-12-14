@@ -44,7 +44,7 @@ before(async () => {
   `;
   await prisma.$executeRaw`
     INSERT INTO commercial_plan_versions (code, version, name, billing_kind, feature_codes, published_at)
-    VALUES ('STARTER', 1, 'Starter Plan', 'FREE', '["checkout", "card"]', now())
+    VALUES ('STARTER', 1, 'Starter Plan', 'ONE_TIME', '["checkout", "card"]', now())
     ON CONFLICT (code, version) DO NOTHING
   `;
 
