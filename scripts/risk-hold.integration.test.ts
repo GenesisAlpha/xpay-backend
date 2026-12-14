@@ -97,7 +97,7 @@ test('Risk hold: release requires explicit authorization, no automatic penalties
   assert.equal(doubleRelease.body.error.code, 'BAD_REQUEST');
 
   /* Verify audit event */
-  const audit = await request('/admin/commercial/audit', admin);
+  const audit = await request('/api/v1/commercial-exec001/admin/audit', admin);
   assert.equal(audit.status, 200);
   const holdEvents = audit.body.data.filter((e: { action: string }) => e.action === 'RISK_HOLD_RELEASED');
   assert.ok(holdEvents.length > 0);
