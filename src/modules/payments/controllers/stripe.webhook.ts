@@ -475,16 +475,31 @@ export const handleStripeWebhook =
       const amountMajor = transaction.amount;
 
       /* Fee Engine: Net = Gross - XPAY Fees (fees include provider cost).
-       * Replaces the previous fixed 2% Orchestrator fee. */
-      const feeResult = await Exec001CommercialService.calculateFee({
-        merchantId: transaction.merchantId,
-        storeId: transaction.storeId ?? undefined,
-        routeId: undefined,
-        method: transaction.method,
-        currency: transaction.currency,
-        amount: amountMajor.toNumber(),
-        flow: 'transaction'
-      });
+       * Replaces the previous fixed 2% Orchestrator fee.
+       * Observer stores: fee = 0 (no XPAY fee, only provider margin). */
+      let feeResult: { data: { feeAmount: number; netAmount: number; feePolicyId: string | null; percentBps: number; fixedMinorAmount: number; commercialSnapshot: any } };
+      if (storeProcessingMode === 'OBSERVER') {
+        feeResult = {
+          data: {
+            feeAmount: 0,
+            netAmount: amountMajor.toNumber(),
+            feePolicyId: null,
+            percentBps: 0,
+            fixedMinorAmount: 0,
+            commercialSnapshot: null
+          }
+        };
+      } else {
+        feeResult = await Exec001CommercialService.calculateFee({
+          merchantId: transaction.merchantId,
+          storeId: transaction.storeId ?? undefined,
+          routeId: undefined,
+          method: transaction.method,
+          currency: transaction.currency,
+          amount: amountMajor.toNumber(),
+          flow: 'transaction'
+        });
+      }
 
       const feePolicyId = feeResult.data.feePolicyId ?? null;
       const totalFee = new Prisma.Decimal(feeResult.data.feeAmount);

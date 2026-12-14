@@ -535,12 +535,18 @@ export class Exec001CommercialService {
       return { success: true, data: order };
     }
 
+    /* Independent receipt confirmation: evidenceRef is required.
+     * No automatic approval based solely on emails. */
+    if (!evidenceRef) {
+      return { success: false, error: { code: 'BAD_REQUEST', message: 'evidenceRef is required for independent receipt confirmation.' } };
+    }
+
     const updated = await prisma.platformBillingOrder.update({
       where: { id: orderId },
       data: {
         state: 'under_review',
         paymentConfirmedAt: new Date(),
-        evidenceRef: evidenceRef || null,
+        evidenceRef,
         updatedAt: new Date()
       }
     });
@@ -557,7 +563,7 @@ export class Exec001CommercialService {
           merchantId: order.merchantId,
           amount: order.amount,
           currency: order.currency,
-          evidenceRef: evidenceRef || null
+          evidenceRef
         },
         idempotencyKey: `payment_confirmed_${orderId}`,
         status: 'pending'
