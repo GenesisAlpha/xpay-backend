@@ -460,6 +460,41 @@ export const processDirectCharge =
           );
       }
 
+      /*
+       * Platform-managed Stripe routing.
+       *
+       * Merchants without their own Stripe vault are routed through the
+       * TIER_A_PLATFORM owner's encrypted Stripe vault when the store is
+       * explicitly configured to `stripe_platform`. This mirrors the
+       * resolution already performed by payment.service.ts (checkout
+       * initiate) so both surfaces behave identically.
+       */
+      if (
+        !gatewayVault &&
+        String(targetProvider ?? '')
+          .trim()
+          .toLowerCase() === 'stripe_platform'
+      ) {
+        const platformVault =
+          await prisma.gatewayVault.findFirst({
+            where: {
+              provider: 'stripe_platform',
+              isActive: true,
+              merchant: {
+                tier: 'TIER_A_PLATFORM',
+                status: 'active'
+              }
+            },
+            orderBy: {
+              createdAt: 'desc'
+            }
+          });
+
+        if (platformVault) {
+          gatewayVault = platformVault;
+        }
+      }
+
       gatewayVault ??=
         availableVaults[0];
 
@@ -655,6 +690,12 @@ export const processDirectCharge =
           };
 
         stripePayload.confirm = true;
+
+        stripePayload.return_url =
+          String(
+            metadata.return_url ??
+              `${env.checkoutBaseUrl || 'http://localhost:3000'}/callback`
+          );
       }
 
       if (
@@ -667,6 +708,12 @@ export const processDirectCharge =
           };
 
         stripePayload.confirm = true;
+
+        stripePayload.return_url =
+          String(
+            metadata.return_url ??
+              `${env.checkoutBaseUrl || 'http://localhost:3000'}/callback`
+          );
       }
 
       if (rawMethod === 'bizum') {

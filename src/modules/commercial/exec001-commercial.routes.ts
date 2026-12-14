@@ -1,0 +1,253 @@
+import { Router } from 'express';
+import { authMiddleware } from '../../middleware/auth.middleware';
+import Exec001CommercialService from './exec001-commercial.service';
+
+/**
+ * Commercial Routes — XPAY commercial billing, licenses and communications.
+ *
+ * Two route groups:
+ *   /api/v1/commercial-exec001/merchant  — merchant-scoped (own licenses/orders)
+ *   /api/v1/commercial-exec001/admin     — admin-scoped (all merchants)
+ */
+
+const router = Router();
+
+router.use(authMiddleware);
+
+/* ---------------------------------------------------------------
+ * Merchant-scoped routes
+ * --------------------------------------------------------------- */
+const merchantRouter = Router();
+
+merchantRouter.get('/licenses', async (req, res) => {
+  try {
+    const result = await Exec001CommercialService.listMyLicenses(req as any);
+    if (!result.success) {
+      return res.status(401).json(result);
+    }
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+merchantRouter.get('/licenses/:id', async (req, res) => {
+  try {
+    const result = await Exec001CommercialService.getLicenseScope(req as any, req.params.id);
+    if (!result.success) {
+      return res.status(404).json(result);
+    }
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+merchantRouter.get('/billing/orders', async (req, res) => {
+  try {
+    const result = await Exec001CommercialService.listMyBillingOrders(req as any);
+    if (!result.success) {
+      return res.status(401).json(result);
+    }
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+merchantRouter.post('/billing/orders', async (req, res) => {
+  try {
+    const result = await Exec001CommercialService.createBillingOrder(req as any, req.body);
+    if (!result.success) {
+      return res.status(400).json(result);
+    }
+    res.status(201).json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+merchantRouter.post('/billing/orders/:id/declare-payment', async (req, res) => {
+  try {
+    const result = await Exec001CommercialService.declarePayment(req as any, req.params.id, req.body);
+    if (!result.success) {
+      return res.status(400).json(result);
+    }
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+router.use('/merchant', merchantRouter);
+
+/* ---------------------------------------------------------------
+ * Admin-scoped routes
+ * --------------------------------------------------------------- */
+const adminRouter = Router();
+
+adminRouter.get('/licenses', async (req, res) => {
+  try {
+    const result = await Exec001CommercialService.adminListLicenseScopes(req as any);
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+adminRouter.post('/licenses', async (req, res) => {
+  try {
+    const result = await Exec001CommercialService.adminCreateLicenseScope(req as any, req.body);
+    if (!result.success) {
+      return res.status(400).json(result);
+    }
+    res.status(201).json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+adminRouter.patch('/licenses/:id', async (req, res) => {
+  try {
+    const result = await Exec001CommercialService.adminUpdateLicenseScope(req as any, req.params.id, req.body);
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+adminRouter.get('/billing/orders', async (req, res) => {
+  try {
+    const result = await Exec001CommercialService.adminListBillingOrders(req as any);
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+adminRouter.post('/billing/orders/:id/approve', async (req, res) => {
+  try {
+    const result = await Exec001CommercialService.adminApproveBillingOrder(req as any, req.params.id, req.body);
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+adminRouter.post('/billing/orders/:id/grant-license', async (req, res) => {
+  try {
+    const result = await Exec001CommercialService.adminGrantLicenseFromOrder(req as any, req.params.id);
+    if (!result.success) {
+      return res.status(400).json(result);
+    }
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+adminRouter.get('/billing/rails', async (req, res) => {
+  try {
+    const result = await Exec001CommercialService.adminListBillingRails(req as any);
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+adminRouter.post('/billing/rails', async (req, res) => {
+  try {
+    const result = await Exec001CommercialService.adminCreateBillingRail(req as any, req.body);
+    if (!result.success) {
+      return res.status(400).json(result);
+    }
+    res.status(201).json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+adminRouter.get('/risk-cases', async (req, res) => {
+  try {
+    const result = await Exec001CommercialService.adminListRiskCases(req as any);
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+adminRouter.post('/risk-cases', async (req, res) => {
+  try {
+    const result = await Exec001CommercialService.adminCreateRiskCase(req as any, req.body);
+    if (!result.success) {
+      return res.status(400).json(result);
+    }
+    res.status(201).json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+adminRouter.patch('/risk-cases/:id/resolve', async (req, res) => {
+  try {
+    const result = await Exec001CommercialService.adminResolveRiskCase(req as any, req.params.id, req.body);
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+adminRouter.get('/merchant-communications', async (req, res) => {
+  try {
+    const result = await Exec001CommercialService.adminListMerchantCommunications(req as any);
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+adminRouter.post('/merchant-communications', async (req, res) => {
+  try {
+    const result = await Exec001CommercialService.adminCreateMerchantCommunication(req as any, req.body);
+    if (!result.success) {
+      return res.status(400).json(result);
+    }
+    res.status(201).json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+adminRouter.patch('/merchant-communications/:id/status', async (req, res) => {
+  try {
+    const result = await Exec001CommercialService.adminUpdateMerchantCommunicationStatus(req as any, req.params.id, req.body);
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+adminRouter.get('/fee/calculate', async (req, res) => {
+  try {
+    const { merchant_id, store_id, route_id, method, currency, amount, flow } = req.query;
+    if (!merchant_id || !amount) {
+      return res.status(400).json({ success: false, error: { code: 'BAD_REQUEST', message: 'merchant_id and amount are required.' } });
+    }
+    const result = await Exec001CommercialService.calculateFee({
+      merchant_id: String(merchant_id),
+      store_id: store_id ? String(store_id) : undefined,
+      route_id: route_id ? String(route_id) : undefined,
+      method: method ? String(method) : undefined,
+      currency: currency ? String(currency) : undefined,
+      amount: Number(amount),
+      flow: flow ? String(flow) : 'transaction'
+    });
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+router.use('/admin', adminRouter);
+
+export default router;

@@ -8,6 +8,7 @@ import './env';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
 import cron from 'node-cron';
 import { PrismaClient } from '@prisma/client';
 
@@ -31,8 +32,11 @@ import adminRoutes from '../modules/admin/routes/admin.routes';
 import stripeCompatRoutes from '../modules/stripe-compat/routes/stripe-compat.routes';
 import payoutRequestsRoutes from '../modules/payout-requests/routes/payout-requests.routes';
 import storeControlRoutes from '../modules/store-control/routes/store-control.routes';
+import controlPlaneRoutes from '../modules/control-plane/control-plane.routes';
+import commercialExec001Routes from '../modules/commercial/exec001-commercial.routes';
 
 import { authMiddleware } from '../middleware/auth.middleware';
+import { csrfProtection } from '../middleware/csrf.middleware';
 import {
   checkoutRateLimiter,
   paymentsRateLimiter,
@@ -50,6 +54,7 @@ const app = express();
 app.set('trust proxy', 1);
 
 app.use(helmet());
+app.use(cookieParser());
 
 /*
  * CORS. When CORS_ORIGINS is set, only those origins are allowed.
@@ -85,6 +90,8 @@ app.use(
     allowedHeaders: ['Authorization', 'Content-Type', 'x-api-key', 'Accept', 'Idempotency-Key', 'Stripe-Version', 'X-Store-Id']
   })
 );
+
+app.use(csrfProtection);
 
 /*
  * Stripe webhook endpoint.
@@ -244,6 +251,17 @@ api.use('/', adminRoutes);
 
 app.use('/api/v1', api);
 
+/*--------------------------------------------------------------
+| EXEC-001 CONTROL PLANE & COMMERCIAL
+|--------------------------------------------------------------|
+| Control plane: provider accounts, observer requests, routing studio,
+| fee policies, license scopes, payment attempts, platform billing,
+| risk cases, merchant communications.
+| Commercial: merchant-scoped licenses/billing + admin-scoped grants.
+--------------------------------------------------------------*/
+app.use('/api/v1/control-plane', controlPlaneRoutes);
+app.use('/api/v1/commercial-exec001', commercialExec001Routes);
+
 /*
 |--------------------------------------------------------------------------
 | BOOT & GRACEFUL SHUTDOWN
@@ -280,3 +298,5 @@ async function shutdown(signal: string) {
 
 process.on('SIGTERM', () => void shutdown('SIGTERM'));
 process.on('SIGINT', () => void shutdown('SIGINT'));
+
+export default app;
