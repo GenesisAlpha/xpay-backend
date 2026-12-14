@@ -348,7 +348,10 @@ adminRouter.get('/audit', async (req, res) => {
       take: 100,
       skip: Number(offset ?? 0)
     });
-    res.json({ success: true, data: result });
+    /* commercialAuditEvent.id is BigInt (bigserial); JSON.stringify throws on BigInt.
+     * Convert to string for safe serialization. */
+    const serialized = result.map(r => ({ ...r, id: r.id.toString() }));
+    res.json({ success: true, data: serialized });
   } catch (error) {
     res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
   }
