@@ -578,7 +578,7 @@ export class Exec001CommercialService {
       }
     });
 
-    return { success: true, data: order };
+    return { success: true, data: updated };
   }
 
   /* ---------------------------------------------------------------
