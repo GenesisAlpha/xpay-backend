@@ -214,7 +214,7 @@ CREATE TABLE IF NOT EXISTS fee_policies (
 CREATE INDEX IF NOT EXISTS idx_fee_policies_merchant ON fee_policies(merchant_id);
 CREATE INDEX IF NOT EXISTS idx_fee_policies_store ON fee_policies(store_id);
 CREATE INDEX IF NOT EXISTS idx_fee_policies_route ON fee_policies(route_id);
-CREATE INDEX IF NOT EXISTS idx_fee_policies_effective FROM fee_policies(effective_from, effective_until);
+CREATE INDEX IF NOT EXISTS idx_fee_policies_effective ON fee_policies(effective_from, effective_until);
 
 -- ============================================================
 -- 11. Payment attempts (immutable selected route/account/fee)

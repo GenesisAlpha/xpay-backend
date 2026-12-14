@@ -1,5 +1,6 @@
 ﻿import { Router } from 'express';
 import { authMiddleware } from '../../middleware/auth.middleware';
+import prisma from '../../core/prisma';
 import Exec001CommercialService from './exec001-commercial.service';
 
 /**
@@ -72,6 +73,54 @@ merchantRouter.post('/billing/orders/:id/declare-payment', async (req, res) => {
     const result = await Exec001CommercialService.declarePayment(req as any, req.params.id, req.body);
     if (!result.success) {
       return res.status(400).json(result);
+    }
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+merchantRouter.post('/billing/orders/:id/confirm-payment', async (req, res) => {
+  try {
+    const result = await Exec001CommercialService.confirmPayment(req as any, req.params.id, req.body);
+    if (!result.success) {
+      return res.status(400).json(result);
+    }
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+merchantRouter.get('/plans', async (req, res) => {
+  try {
+    const { allVersions, offset } = req.query;
+    const actorId = (req as any).merchantId || (req as any).user?.id;
+    const result = await Exec001CommercialService.listPlans(actorId, allVersions === 'true', Number(offset ?? 0));
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+merchantRouter.get('/entitlements', async (req, res) => {
+  try {
+    const actorId = (req as any).merchantId || (req as any).user?.id;
+    const { storeId } = req.query;
+    const result = await Exec001CommercialService.entitlements(actorId, storeId ? String(storeId) : undefined);
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+merchantRouter.get('/entitlements/:featureCode', async (req, res) => {
+  try {
+    const actorId = (req as any).merchantId || (req as any).user?.id;
+    const { storeId } = req.query;
+    const result = await Exec001CommercialService.requireFeature(actorId, req.params.featureCode, storeId ? String(storeId) : undefined);
+    if (!result.success) {
+      return res.status(403).json(result);
     }
     res.json(result);
   } catch (error) {
@@ -243,6 +292,48 @@ adminRouter.get('/fee/calculate', async (req, res) => {
       flow: flow ? String(flow) : 'transaction'
     });
     res.json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+adminRouter.get('/plans', async (req, res) => {
+  try {
+    const { allVersions, offset } = req.query;
+    const actorId = (req as any).merchantId || (req as any).user?.id;
+    const result = await Exec001CommercialService.listPlans(actorId, allVersions === 'true', Number(offset ?? 0));
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+adminRouter.post('/plans', async (req, res) => {
+  try {
+    const actorId = (req as any).merchantId || (req as any).user?.id;
+    const { code, name, billingKind, featureCodes } = req.body;
+    if (!code || !name || !billingKind || !Array.isArray(featureCodes)) {
+      return res.status(400).json({ success: false, error: { code: 'BAD_REQUEST', message: 'code, name, billingKind and featureCodes are required.' } });
+    }
+    const result = await Exec001CommercialService.publishPlan(actorId, { code, name, billingKind, featureCodes });
+    if (!result.success) {
+      return res.status(400).json(result);
+    }
+    res.status(201).json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+adminRouter.get('/audit', async (req, res) => {
+  try {
+    const { offset } = req.query;
+    const result = await prisma.commercialAuditEvent.findMany({
+      orderBy: { occurredAt: 'desc' },
+      take: 100,
+      skip: Number(offset ?? 0)
+    });
+    res.json({ success: true, data: result });
   } catch (error) {
     res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
   }

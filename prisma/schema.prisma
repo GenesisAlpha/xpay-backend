@@ -457,6 +457,7 @@ model LicenseScope {
   id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   merchantId     String   @map("merchant_id") @db.Uuid
   storeId        String?  @map("store_id") @db.Uuid
+  commercialLicenseId String? @map("commercial_license_id") @db.Uuid
   routes         String[]
   methods        String[]
   currencies     String[]
@@ -473,6 +474,7 @@ model LicenseScope {
 
   merchant Merchant   @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   store    Store?     @relation(fields: [storeId], references: [id], onDelete: SetNull)
+  commercialLicense CommercialLicense? @relation(fields: [commercialLicenseId], references: [id], onDelete: SetNull)
   routeGrants RouteGrant[]
 
   @@index([merchantId])
@@ -486,6 +488,7 @@ model FeePolicy {
   merchantId         String?  @map("merchant_id") @db.Uuid
   storeId            String?  @map("store_id") @db.Uuid
   routeId            String?  @map("route_id") @db.Uuid
+  commercialLicenseId String? @map("commercial_license_id") @db.Uuid
   method             String?
   currency           String?
   flow               String   @default("transaction")
@@ -503,6 +506,7 @@ model FeePolicy {
   merchant Merchant? @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   store    Store?    @relation(fields: [storeId], references: [id], onDelete: Cascade)
   route    Route?    @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  commercialLicense CommercialLicense? @relation(fields: [commercialLicenseId], references: [id], onDelete: SetNull)
   paymentAttempts PaymentAttempt[]
 
   @@index([merchantId])
@@ -560,6 +564,7 @@ model PlatformBillingOrder {
   id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   merchantId        String   @map("merchant_id") @db.Uuid
   railId            String?  @map("rail_id") @db.Uuid
+  commercialLicenseId String? @map("commercial_license_id") @db.Uuid
   orderReference    String   @unique @map("order_reference")
   amount            Decimal  @db.Decimal(18, 2)
   currency          String
@@ -568,6 +573,7 @@ model PlatformBillingOrder {
   state             String   @default("created")
   quoteExpiry       DateTime? @map("quote_expiry")
   paymentDeclaredAt DateTime? @map("payment_declared_at")
+  paymentConfirmedAt DateTime? @map("payment_confirmed_at")
   paymentVerifiedAt DateTime? @map("payment_verified_at")
   approvedBy        String?  @map("approved_by") @db.Uuid
   approvedAt        DateTime? @map("approved_at")
@@ -577,6 +583,7 @@ model PlatformBillingOrder {
 
   merchant Merchant    @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   rail     PlatformBillingRail? @relation(fields: [railId], references: [id], onDelete: SetNull)
+  commercialLicense CommercialLicense? @relation(fields: [commercialLicenseId], references: [id], onDelete: SetNull)
 
   @@index([merchantId])
   @@index([orderReference])
@@ -854,10 +861,21 @@ model CommercialLicense {
   validFrom   DateTime  @map("valid_from") @db.Timestamptz
   validUntil  DateTime? @map("valid_until") @db.Timestamptz
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  routes      String[]
+  methods     String[]
+  currencies  String[]
+  tier        String    @default("starter")
+  grantType   String    @default("free") @map("grant_type")
+  priceCents  Decimal?  @map("price_cents") @db.Decimal(18, 2)
+  currency    String    @default("EUR")
+  termsVersion String?  @map("terms_version")
 
   merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   store Store? @relation(fields: [storeId, merchantId], references: [id, merchantId], onDelete: NoAction, onUpdate: NoAction)
   plan CommercialPlanVersion @relation(fields: [planCode, planVersion], references: [code, version], onDelete: NoAction, onUpdate: NoAction)
+  licenseScopes LicenseScope[]
+  feePolicies FeePolicy[]
+  platformBillingOrders PlatformBillingOrder[]
 
   @@index([merchantId, storeId, status, validFrom], map: "commercial_licenses_by_merchant")
   @@map("commercial_licenses")

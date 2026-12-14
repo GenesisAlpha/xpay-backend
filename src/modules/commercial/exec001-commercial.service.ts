@@ -1,4 +1,5 @@
-﻿import prisma from '../../core/prisma';
+﻿import { Prisma, CommercialLicense, CommercialPlanVersion } from '@prisma/client';
+import prisma from '../../core/prisma';
 import { AuthRequest } from '../../middleware/auth.middleware';
 
 /**
@@ -41,6 +42,135 @@ export class Exec001CommercialService {
       return { success: false, error: { code: 'NOT_FOUND', message: 'License scope not found.' } };
     }
     return { success: true, data: scope };
+  }
+
+  /* ---------------------------------------------------------------
+   * Commercial catalog (server-authorized, Mission 003 Gold)
+   * CommercialPlanVersion is the canonical plan catalog.
+   * CommercialLicense is the canonical license engine (superset of LicenseScope).
+   * --------------------------------------------------------------- */
+
+  static async publishPlan(actorId: string, input: {
+    code: string;
+    name: string;
+    billingKind: string;
+    featureCodes: string[];
+  }) {
+    const existing = await prisma.commercialPlanVersion.findFirst({
+      where: { code: input.code },
+      orderBy: { version: 'desc' }
+    });
+    const nextVersion = (existing?.version ?? 0) + 1;
+
+    const plan = await prisma.commercialPlanVersion.create({
+      data: {
+        code: input.code,
+        version: nextVersion,
+        name: input.name,
+        billingKind: input.billingKind,
+        featureCodes: input.featureCodes
+      }
+    });
+
+    await prisma.commercialAuditEvent.create({
+      data: {
+        actorId,
+        action: 'PLAN_PUBLISHED',
+        targetId: `${plan.code}:${plan.version}`,
+        details: { code: plan.code, version: plan.version, name: plan.name, billingKind: plan.billingKind, featureCodes: plan.featureCodes }
+      }
+    });
+
+    return { success: true, data: plan };
+  }
+
+  static async listPlans(actorId: string, allVersions: boolean, offset: number) {
+    const plans = await prisma.commercialPlanVersion.findMany({
+      where: allVersions ? {} : {},
+      orderBy: [{ code: 'asc' }, { version: 'desc' }],
+      take: 100,
+      skip: offset
+    });
+
+    // If not all versions, keep only the latest version per code
+    if (!allVersions) {
+      const latest = new Map<string, CommercialPlanVersion>();
+      for (const plan of plans) {
+        if (!latest.has(plan.code) || latest.get(plan.code)!.version < plan.version) {
+          latest.set(plan.code, plan);
+        }
+      }
+      return { success: true, data: Array.from(latest.values()) };
+    }
+
+    return { success: true, data: plans };
+  }
+
+  static async entitlements(merchantId: string, storeId?: string) {
+    const merchant = await prisma.merchant.findUnique({
+      where: { id: merchantId }
+    });
+    if (!merchant || merchant.status !== 'active') {
+      return { success: false, error: { code: 'COMMERCIAL_ACCOUNT_INACTIVE', message: 'A conta comercial não está ativa.' } };
+    }
+
+    if (storeId) {
+      const store = await prisma.store.findFirst({
+        where: { id: storeId, merchantId }
+      });
+      if (!store || store.status !== 'active') {
+        return { success: false, error: { code: 'COMMERCIAL_STORE_INACTIVE', message: 'A Store não está ativa.' } };
+      }
+    }
+
+    const now = new Date();
+    const licenses = await prisma.commercialLicense.findMany({
+      where: {
+        merchantId,
+        ...(storeId ? { storeId } : { storeId: null }),
+        status: 'ACTIVE',
+        validFrom: { lte: now },
+        OR: [
+          { validUntil: null },
+          { validUntil: { gt: now } }
+        ]
+      },
+      include: {
+        plan: true
+      }
+    });
+
+    const featureCodes = new Set<string>();
+    const sources = licenses.map(l => ({
+      planCode: l.planCode,
+      version: l.planVersion,
+      licenseId: l.id,
+      featureCodes: (l.plan.featureCodes as string[]) ?? []
+    }));
+    for (const source of sources) {
+      for (const fc of source.featureCodes) {
+        featureCodes.add(fc);
+      }
+    }
+
+    return {
+      success: true,
+      data: {
+        merchantId,
+        storeId: storeId ?? null,
+        featureCodes: Array.from(featureCodes).sort(),
+        sources
+      }
+    };
+  }
+
+  static async requireFeature(merchantId: string, featureCode: string, storeId?: string) {
+    const ent = await this.entitlements(merchantId, storeId);
+    if (!ent.success || !ent.data) return ent;
+    if (!ent.data.featureCodes.includes(featureCode)) {
+      return { success: false, error: { code: 'FEATURE_NOT_ENTITLED', message: 'O acesso comercial não inclui este recurso.' } };
+    }
+    return { success: true, data: { featureCode, storeId: ent.data.storeId } };
   }
 
   /* ---------------------------------------------------------------
@@ -260,14 +390,39 @@ export class Exec001CommercialService {
       return { success: false, error: { code: 'BAD_REQUEST', message: `Order is not payment_verified (current: ${order.state}).` } };
     }
 
+    const approverId = (req as AuthRequest).merchantId || (req as any).user?.id;
     const snapshot = order.entitlementSnapshot as any || {};
+
+    /* CommercialLicense is the canonical license engine (superset of LicenseScope).
+     * Create it first, then link LicenseScope to it. */
+    const commercialLicense = await prisma.commercialLicense.create({
+      data: {
+        merchantId: order.merchantId,
+        storeId: snapshot.storeId || null,
+        planCode: snapshot.planCode || 'FREE',
+        planVersion: snapshot.planVersion ?? 1,
+        status: 'ACTIVE',
+        validFrom: new Date(),
+        validUntil: snapshot.validUntil ? new Date(snapshot.validUntil) : null,
+        routes: Array.isArray(snapshot.route) ? snapshot.route : [],
+        methods: Array.isArray(snapshot.methods) ? snapshot.methods : [],
+        currencies: Array.isArray(snapshot.currencies) ? snapshot.currencies : [],
+        tier: snapshot.tier || 'starter',
+        grantType: 'paid',
+        priceCents: order.amount,
+        currency: order.currency,
+        termsVersion: snapshot.termsVersion || null
+      }
+    });
+
     const license = await prisma.licenseScope.create({
       data: {
         merchantId: order.merchantId,
         storeId: snapshot.storeId || null,
-        routes: snapshot.route || [],
-        methods: snapshot.methods || [],
-        currencies: snapshot.currencies || [],
+        commercialLicenseId: commercialLicense.id,
+        routes: Array.isArray(snapshot.route) ? snapshot.route : [],
+        methods: Array.isArray(snapshot.methods) ? snapshot.methods : [],
+        currencies: Array.isArray(snapshot.currencies) ? snapshot.currencies : [],
         tier: snapshot.tier || 'starter',
         status: 'active',
         grantType: 'paid',
@@ -279,12 +434,109 @@ export class Exec001CommercialService {
       }
     });
 
-    const updated = await prisma.platformBillingOrder.update({
-      where: { id: orderId },
-      data: { state: 'active', updatedAt: new Date() }
+    await prisma.commercialAuditEvent.create({
+      data: {
+        actorId: approverId,
+        action: 'LICENSE_GRANTED',
+        targetId: commercialLicense.id,
+        details: {
+          commercialLicenseId: commercialLicense.id,
+          licenseScopeId: license.id,
+          merchantId: order.merchantId,
+          planCode: commercialLicense.planCode,
+          planVersion: commercialLicense.planVersion,
+          routes: commercialLicense.routes,
+          methods: commercialLicense.methods,
+          currencies: commercialLicense.currencies
+        }
+      }
     });
 
-    return { success: true, data: { license, order: updated } };
+    const updated = await prisma.platformBillingOrder.update({
+      where: { id: orderId },
+      data: {
+        state: 'active',
+        commercialLicenseId: commercialLicense.id,
+        updatedAt: new Date()
+      }
+    });
+
+    /* Telegram notification via outbox */
+    await prisma.notificationOutbox.create({
+      data: {
+        channel: 'telegram',
+        recipientRef: order.merchantId,
+        payload: {
+          type: 'license_granted',
+          orderId,
+          commercialLicenseId: commercialLicense.id,
+          licenseScopeId: license.id,
+          merchantId: order.merchantId,
+          amount: order.amount,
+          currency: order.currency
+        },
+        idempotencyKey: `license_granted_${orderId}`,
+        status: 'pending'
+      }
+    });
+
+    return { success: true, data: { license, commercialLicense, order: updated } };
+  }
+
+  /* ---------------------------------------------------------------
+   * Admin: confirm payment (declared -> confirmed)
+   * --------------------------------------------------------------- */
+
+  static async confirmPayment(req: AuthRequest, orderId: string, body: any) {
+    const { evidenceRef } = body;
+    const approverId = (req as AuthRequest).merchantId || (req as any).user?.id;
+
+    const order = await prisma.platformBillingOrder.findUnique({
+      where: { id: orderId }
+    });
+    if (!order) {
+      return { success: false, error: { code: 'NOT_FOUND', message: 'Billing order not found.' } };
+    }
+
+    if (order.state !== 'payment_declared') {
+      return { success: false, error: { code: 'BAD_REQUEST', message: `Order is not payment_declared (current: ${order.state}).` } };
+    }
+
+    /* Idempotency: already confirmed */
+    if (order.paymentConfirmedAt) {
+      return { success: true, data: order };
+    }
+
+    const updated = await prisma.platformBillingOrder.update({
+      where: { id: orderId },
+      data: {
+        state: 'under_review',
+        paymentConfirmedAt: new Date(),
+        evidenceRef: evidenceRef || null,
+        updatedAt: new Date()
+      }
+    });
+
+    /* Agent-assisted reconciliation: no automatic approval based solely on emails.
+     * Create a notification outbox entry for Telegram alert to admin. */
+    await prisma.notificationOutbox.create({
+      data: {
+        channel: 'telegram',
+        recipientRef: 'admin',
+        payload: {
+          type: 'payment_confirmed_pending_review',
+          orderId,
+          merchantId: order.merchantId,
+          amount: order.amount,
+          currency: order.currency,
+          evidenceRef: evidenceRef || null
+        },
+        idempotencyKey: `payment_confirmed_${orderId}`,
+        status: 'pending'
+      }
+    });
+
+    return { success: true, data: updated };
   }
 
   /* ---------------------------------------------------------------
