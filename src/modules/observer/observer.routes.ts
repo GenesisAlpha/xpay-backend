@@ -106,4 +106,67 @@ router.post('/import', async (req: AuthRequest, res) => {
   });
 });
 
+/* ---------------------------------------------------------------
+ * Real observations (from Provider Event Inbox processing)
+ * --------------------------------------------------------------- */
+
+router.get('/observations/real', async (req: AuthRequest, res) => {
+  const merchantId = req.merchantId;
+  if (!merchantId) return fail(res, 401, 'UNAUTHORIZED', 'Authentication required.');
+  const storeId = z.uuid().safeParse(req.query.storeId);
+  if (!storeId.success) return fail(res, 400, 'INVALID_STORE', 'Choose a valid store.');
+
+  const store = await prisma.store.findFirst({
+    where: { id: storeId.data, merchantId },
+    select: { id: true }
+  });
+  if (!store) return fail(res, 404, 'STORE_UNAVAILABLE', 'Store unavailable.');
+
+  const observations = await prisma.observation.findMany({
+    where: { storeId: store.id },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: 100,
+    select: {
+      id: true, externalReference: true, eventType: true, amount: true,
+      currency: true, ownershipProven: true, provenance: true, metadata: true,
+      createdAt: true, providerAccountId: true
+    }
+  });
+  return res.json({ success: true, data: observations });
+});
+
+router.post('/observations/real/:id/claim-ownership', async (req: AuthRequest, res) => {
+  const merchantId = req.merchantId;
+  if (!merchantId) return fail(res, 401, 'UNAUTHORIZED', 'Authentication required.');
+  const observationId = Array.isArray(req.params.id) ? req.params.id[0] : String(req.params.id ?? '');
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(observationId)) {
+    return fail(res, 400, 'INVALID_OBSERVATION', 'Invalid observation id.');
+  }
+
+  const observation = await prisma.observation.findFirst({
+    where: { id: observationId },
+    select: {
+      id: true, storeId: true, externalReference: true, eventType: true,
+      amount: true, currency: true, ownershipProven: true
+    }
+  });
+  if (!observation) return fail(res, 404, 'NOT_FOUND', 'Observation not found.');
+
+  const store = await prisma.store.findFirst({
+    where: { id: observation.storeId, merchantId },
+    select: { id: true }
+  });
+  if (!store) return fail(res, 403, 'FORBIDDEN', 'Observation does not belong to this merchant.');
+
+  const updated = await prisma.observation.update({
+    where: { id: observationId },
+    data: { ownershipProven: true },
+    select: {
+      id: true, externalReference: true, eventType: true, amount: true,
+      currency: true, ownershipProven: true
+    }
+  });
+  return res.json({ success: true, data: updated });
+});
+
 export default router;

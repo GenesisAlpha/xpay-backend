@@ -42,6 +42,75 @@ router.patch('/provider-accounts/:id', async (req, res) => {
 });
 
 /* ---------------------------------------------------------------
+ * Stripe provider ingestion (Observer real + auto-provisioning)
+ * --------------------------------------------------------------- */
+router.post('/provider-accounts/ingest-stripe', async (req, res) => {
+  try {
+    const result = await ControlPlaneService.ingestStripeProviderAccount(req as any, req.body);
+    if (!result.success) {
+      return res.status(400).json(result);
+    }
+    res.status(201).json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+router.post('/provider-accounts/:id/verify-connection', async (req, res) => {
+  try {
+    const result = await ControlPlaneService.verifyProviderConnection(req as any, req.params.id);
+    if (!result.success) {
+      return res.status(400).json(result);
+    }
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+router.post('/provider-accounts/:id/discover-capabilities', async (req, res) => {
+  try {
+    const result = await ControlPlaneService.discoverProviderCapabilities(req as any, req.params.id);
+    if (!result.success) {
+      return res.status(400).json(result);
+    }
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+router.post('/provider-accounts/:id/webhooks', async (req, res) => {
+  try {
+    const result = await ControlPlaneService.autoProvisionWebhookEndpoint(req as any, req.params.id, req.body);
+    if (!result.success) {
+      return res.status(400).json(result);
+    }
+    res.status(201).json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+router.post('/provider-event-inbox/process', async (req, res) => {
+  try {
+    const result = await ControlPlaneService.processProviderEventInbox(req as any);
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+router.get('/provider-event-inbox', async (req, res) => {
+  try {
+    const result = await ControlPlaneService.listProviderEventInbox(req as any);
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: String(error) } });
+  }
+});
+
+/* ---------------------------------------------------------------
  * Observer requests
  * --------------------------------------------------------------- */
 router.get('/observer-requests', async (req, res) => {

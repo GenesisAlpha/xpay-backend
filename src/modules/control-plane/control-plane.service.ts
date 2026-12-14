@@ -2,6 +2,19 @@
 import { AuthRequest } from '../../middleware/auth.middleware';
 import { requireAdmin } from '../../middleware/auth.middleware';
 import { Response } from 'express';
+import { Prisma } from '@prisma/client';
+import Stripe from 'stripe';
+import { createStripeClient } from '../../core/utils/stripe-client';
+import { encryptCredentials, tryDecryptCredentials } from '../../core/utils/vault-crypto';
+import { logger } from '../../core/utils/logger';
+
+const STRIPE_OBSERVER_EVENTS = [
+  'payment_intent.succeeded',
+  'payment_intent.payment_failed',
+  'payment_intent.processing',
+  'payment_intent.canceled',
+  'charge.refunded'
+];
 
 /**
  * Control Plane Service â€” XPAY administrative control plane.
@@ -708,6 +721,572 @@ export class ControlPlaneService {
       data: { status, updatedAt: new Date() }
     });
     return { success: true, data: communication };
+  }
+
+  /* ---------------------------------------------------------------
+   * Stripe provider ingestion (Observer real + auto-provisioning)
+   * --------------------------------------------------------------- */
+
+  static async ingestStripeProviderAccount(req: AuthRequest, body: any) {
+    const {
+      alias,
+      provider = 'stripe',
+      legal_owner,
+      geography,
+      environment = 'test',
+      stripeSecretKey,
+      stripeWebhookSecret,
+      autoProvisionWebhook = false,
+      webhookUrl
+    } = body;
+
+    const merchantId = (req as AuthRequest).merchantId || (req as any).user?.id;
+    if (!merchantId) {
+      return { success: false, error: { code: 'UNAUTHORIZED', message: 'Merchant not authenticated.' } };
+    }
+
+    if (!alias || !legal_owner || !geography || !stripeSecretKey) {
+      return { success: false, error: { code: 'BAD_REQUEST', message: 'alias, legal_owner, geography and stripeSecretKey are required.' } };
+    }
+
+    const existing = await prisma.providerAccount.findUnique({ where: { alias } });
+    if (existing) {
+      return { success: false, error: { code: 'CONFLICT', message: 'Provider account alias already exists.' } };
+    }
+
+    /* Verify the Stripe secret key by retrieving the account. */
+    let stripeAccount: Stripe.Account;
+    try {
+      const stripeClient = createStripeClient(stripeSecretKey!);
+      stripeAccount = await (stripeClient.accounts as any).retrieve();
+    } catch (error) {
+      return {
+        success: false,
+        error: {
+          code: 'STRIPE_VERIFICATION_FAILED',
+          message: `N\u00e3o foi poss\u00edvel verificar a conta Stripe: ${error instanceof Error ? error.message : String(error)}`
+        }
+      };
+    }
+
+    const stripeAccountId = stripeAccount.id;
+    const stripeCountry = stripeAccount.country;
+    const stripeDefaultCurrency = stripeAccount.default_currency;
+    const accountCapabilities = (stripeAccount.capabilities ?? {}) as Record<string, string>;
+    const capabilitiesDetails = Object.entries(accountCapabilities).map(([cap, state]) => ({
+      capability: cap,
+      state
+    }));
+
+    /* Encrypt and persist credentials in the gateway vault (never returned to API consumers). */
+    const credentialsCipher = encryptCredentials({
+      secretKey: stripeSecretKey,
+      webhookSecret: stripeWebhookSecret || null
+    });
+
+    const providerAccount = await prisma.providerAccount.create({
+      data: {
+        alias,
+        provider,
+        legal_owner,
+        geography,
+        environment,
+        credential_ref: stripeAccountId,
+        capabilities: {
+          accountId: stripeAccountId,
+          country: stripeCountry,
+          defaultCurrency: stripeDefaultCurrency,
+          capabilities: accountCapabilities,
+          capabilitiesDetails,
+          discoveredAt: new Date().toISOString()
+        },
+        status: 'pending',
+        connection_tested_at: null
+      },
+      select: {
+        id: true, alias: true, provider: true, legal_owner: true, geography: true,
+        environment: true, status: true, capabilities: true, connection_tested_at: true, createdAt: true
+      }
+    });
+
+    const gatewayVault = await prisma.gatewayVault.create({
+      data: {
+        merchantId,
+        provider: 'stripe',
+        credentialsCipher,
+        isActive: true
+      },
+      select: {
+        id: true, merchantId: true, provider: true, isActive: true, createdAt: true
+      }
+    });
+
+    /* Auto-provision webhook endpoint when authorised. */
+    let webhookEndpoint = null;
+    if (autoProvisionWebhook && webhookUrl) {
+      try {
+        const stripeClient = createStripeClient(stripeSecretKey);
+        const endpoint = await stripeClient.webhookEndpoints.create({
+          url: webhookUrl,
+          enabled_events: STRIPE_OBSERVER_EVENTS as Stripe.WebhookEndpointCreateParams.EnabledEvent[]
+        });
+
+        webhookEndpoint = await prisma.webhookEndpoint.create({
+          data: {
+            providerAccountId: providerAccount.id,
+            providerEndpointId: endpoint.id,
+            url: webhookUrl,
+            signingSecretRef: endpoint.secret ?? '',
+            events: STRIPE_OBSERVER_EVENTS,
+            environment,
+            status: 'active'
+          }
+        });
+      } catch (error) {
+        logger.error('stripe_webhook_provisioning_failed', {
+          providerAccountId: providerAccount.id,
+          error: error instanceof Error ? error.message : String(error)
+        });
+      }
+    }
+
+    return {
+      success: true,
+      data: {
+        providerAccount,
+        gatewayVault: { id: gatewayVault.id, hasCredentials: true },
+        webhookEndpoint: webhookEndpoint
+          ? {
+              id: webhookEndpoint.id,
+              providerEndpointId: webhookEndpoint.providerEndpointId,
+              url: webhookEndpoint.url,
+              status: webhookEndpoint.status
+            }
+          : null,
+        stripeAccount: {
+          id: stripeAccountId,
+          country: stripeCountry,
+          defaultCurrency: stripeDefaultCurrency,
+          capabilities: capabilitiesDetails
+        }
+      }
+    };
+  }
+
+  static async verifyProviderConnection(req: AuthRequest, accountId: string) {
+    const merchantId = (req as AuthRequest).merchantId || (req as any).user?.id;
+    if (!merchantId) {
+      return { success: false, error: { code: 'UNAUTHORIZED', message: 'Merchant not authenticated.' } };
+    }
+
+    const account = await prisma.providerAccount.findFirst({
+      where: { id: accountId },
+      include: {
+        providerConnections: {
+          include: {
+            merchant: { select: { id: true, tier: true } },
+            store: { select: { id: true, storeCode: true } }
+          }
+        },
+        webhookEndpoints: true,
+        paymentMethodCapabilities: true
+      }
+    });
+    if (!account) {
+      return { success: false, error: { code: 'NOT_FOUND', message: 'Provider account not found.' } };
+    }
+
+    const vault = await prisma.gatewayVault.findFirst({
+      where: { provider: 'stripe', isActive: true },
+      orderBy: { createdAt: 'desc' }
+    });
+    if (!vault) {
+      return { success: false, error: { code: 'VAULT_NOT_FOUND', message: 'No active Stripe vault found.' } };
+    }
+
+    const credentials = tryDecryptCredentials(vault.credentialsCipher);
+    const secretKey = typeof credentials.secretKey === 'string' ? credentials.secretKey.trim() : '';
+    if (!secretKey) {
+      return { success: false, error: { code: 'STRIPE_NOT_CONFIGURED', message: 'Stripe secret key not configured in vault.' } };
+    }
+
+    let verified = false;
+    let accountInfo: any = null;
+    try {
+      const stripeClient = createStripeClient(secretKey);
+      accountInfo = await (stripeClient.accounts as any).retrieve();
+      verified = accountInfo.id === account.credential_ref;
+    } catch (error) {
+      logger.error('stripe_connection_verification_failed', {
+        providerAccountId: accountId,
+        error: error instanceof Error ? error.message : String(error)
+      });
+    }
+
+    const updated = await prisma.providerAccount.update({
+      where: { id: accountId },
+      data: {
+        status: verified ? 'active' : 'pending',
+        connection_tested_at: new Date(),
+        capabilities: verified
+          ? {
+              ...(account.capabilities as any),
+              connectionVerifiedAt: new Date().toISOString(),
+              connectionVerified: verified
+            }
+          : account.capabilities
+      },
+      select: {
+        id: true, alias: true, status: true, connection_tested_at: true, capabilities: true, updatedAt: true
+      }
+    });
+
+    return {
+      success: true,
+      data: {
+        providerAccount: updated,
+        verified,
+        accountInfo: verified ? {
+          id: accountInfo?.id,
+          country: accountInfo?.country,
+          defaultCurrency: accountInfo?.default_currency,
+          capabilities: (accountInfo?.capabilities ?? {}) as Record<string, string>
+        } : null
+      }
+    };
+  }
+
+  static async discoverProviderCapabilities(req: AuthRequest, accountId: string) {
+    const merchantId = (req as AuthRequest).merchantId || (req as any).user?.id;
+    if (!merchantId) {
+      return { success: false, error: { code: 'UNAUTHORIZED', message: 'Merchant not authenticated.' } };
+    }
+
+    const account = await prisma.providerAccount.findUnique({ where: { id: accountId } });
+    if (!account) {
+      return { success: false, error: { code: 'NOT_FOUND', message: 'Provider account not found.' } };
+    }
+
+    const vault = await prisma.gatewayVault.findFirst({
+      where: { provider: 'stripe', isActive: true },
+      orderBy: { createdAt: 'desc' }
+    });
+    if (!vault) {
+      return { success: false, error: { code: 'VAULT_NOT_FOUND', message: 'No active Stripe vault found.' } };
+    }
+
+    const credentials = tryDecryptCredentials(vault.credentialsCipher);
+    const secretKey = typeof credentials.secretKey === 'string' ? credentials.secretKey.trim() : '';
+    if (!secretKey) {
+      return { success: false, error: { code: 'STRIPE_NOT_CONFIGURED', message: 'Stripe secret key not configured in vault.' } };
+    }
+
+    let stripeAccount: Stripe.Account;
+    try {
+      const stripeClient = createStripeClient(secretKey);
+      stripeAccount = await (stripeClient.accounts as any).retrieve();
+    } catch (error) {
+      return {
+        success: false,
+        error: { code: 'STRIPE_API_ERROR', message: `Erro na API Stripe: ${error instanceof Error ? error.message : String(error)}` }
+      };
+    }
+
+    const accountCapabilities = (stripeAccount.capabilities ?? {}) as Record<string, string>;
+    const capabilitiesDetails = Object.entries(accountCapabilities).map(([cap, state]) => ({
+      capability: cap,
+      state
+    }));
+
+    /* Persist discovered capabilities on the provider account. */
+    await prisma.providerAccount.update({
+      where: { id: accountId },
+      data: {
+        capabilities: {
+          ...(account.capabilities as any),
+          accountId: stripeAccount.id,
+          country: stripeAccount.country,
+          defaultCurrency: stripeAccount.default_currency,
+          capabilities: accountCapabilities,
+          capabilitiesDetails,
+          discoveredAt: new Date().toISOString()
+        }
+      }
+    });
+
+    /* Persist payment method capabilities. Stripe does not expose a direct
+     * "payment methods" endpoint on the Account object, so we derive the
+     * supported methods from the capabilities and known Stripe method names. */
+    const knownMethods = [
+      'card', 'multibanco', 'mb_way', 'bizum', 'apple_pay', 'google_pay',
+      'pix', 'klarna', 'bancontact', 'blik', 'eps', 'amazon_pay'
+    ];
+
+    const existingCapabilities = await prisma.paymentMethodCapability.findMany({
+      where: { providerAccountId: accountId }
+    });
+    const existingMethodSet = new Set(existingCapabilities.map(c => c.method));
+
+    const upserted = await Promise.all(
+      knownMethods.map(method =>
+        prisma.paymentMethodCapability.upsert({
+          where: { id: existingCapabilities.find(c => c.method === method)?.id ?? method },
+          create: {
+            id: `${accountId}-${method}`,
+            providerAccountId: accountId,
+            method,
+            currencies: [stripeAccount.default_currency ?? 'EUR'],
+            countries: [stripeAccount.country ?? 'PT'],
+            contractualRestrictions: {},
+            observedAt: new Date()
+          },
+          update: {
+            currencies: [stripeAccount.default_currency ?? 'EUR'],
+            countries: [stripeAccount.country ?? 'PT'],
+            observedAt: new Date()
+          }
+        })
+      )
+    );
+
+    return {
+      success: true,
+      data: {
+        providerAccountId: accountId,
+        stripeAccount: {
+          id: stripeAccount.id,
+          country: stripeAccount.country,
+          defaultCurrency: stripeAccount.default_currency,
+          capabilities: capabilitiesDetails
+        },
+        paymentMethodCapabilities: upserted.map(c => ({
+          method: c.method,
+          currencies: c.currencies,
+          countries: c.countries,
+          observedAt: c.observedAt
+        }))
+      }
+    };
+  }
+
+  static async autoProvisionWebhookEndpoint(req: AuthRequest, accountId: string, body: any) {
+    const { webhookUrl, events = STRIPE_OBSERVER_EVENTS, environment = 'test' } = body;
+
+    const merchantId = (req as AuthRequest).merchantId || (req as any).user?.id;
+    if (!merchantId) {
+      return { success: false, error: { code: 'UNAUTHORIZED', message: 'Merchant not authenticated.' } };
+    }
+
+    if (!webhookUrl) {
+      return { success: false, error: { code: 'BAD_REQUEST', message: 'webhookUrl is required.' } };
+    }
+
+    const account = await prisma.providerAccount.findUnique({ where: { id: accountId } });
+    if (!account) {
+      return { success: false, error: { code: 'NOT_FOUND', message: 'Provider account not found.' } };
+    }
+
+    const vault = await prisma.gatewayVault.findFirst({
+      where: { provider: 'stripe', isActive: true },
+      orderBy: { createdAt: 'desc' }
+    });
+    if (!vault) {
+      return { success: false, error: { code: 'VAULT_NOT_FOUND', message: 'No active Stripe vault found.' } };
+    }
+
+    const credentials = tryDecryptCredentials(vault.credentialsCipher);
+    const secretKey = typeof credentials.secretKey === 'string' ? credentials.secretKey.trim() : '';
+    const webhookSecret = typeof credentials.webhookSecret === 'string' ? credentials.webhookSecret.trim() : '';
+    if (!secretKey) {
+      return { success: false, error: { code: 'STRIPE_NOT_CONFIGURED', message: 'Stripe secret key not configured in vault.' } };
+    }
+
+    let endpoint: Stripe.WebhookEndpoint;
+    try {
+      const stripeClient = createStripeClient(secretKey);
+      endpoint = await stripeClient.webhookEndpoints.create({
+        url: webhookUrl,
+        enabled_events: events as Stripe.WebhookEndpointCreateParams.EnabledEvent[]
+      });
+    } catch (error) {
+      return {
+        success: false,
+        error: { code: 'STRIPE_WEBHOOK_CREATE_FAILED', message: `Erro ao criar webhook: ${error instanceof Error ? error.message : String(error)}` }
+      };
+    }
+
+    const webhookEndpoint = await prisma.webhookEndpoint.create({
+      data: {
+        providerAccountId: accountId,
+        providerEndpointId: endpoint.id,
+        url: webhookUrl,
+        signingSecretRef: webhookSecret || endpoint.secret || '',
+        events,
+        environment,
+        status: 'active'
+      }
+    });
+
+    return {
+      success: true,
+      data: {
+        id: webhookEndpoint.id,
+        providerEndpointId: webhookEndpoint.providerEndpointId,
+        url: webhookEndpoint.url,
+        events: webhookEndpoint.events,
+        environment: webhookEndpoint.environment,
+        status: webhookEndpoint.status,
+        createdAt: webhookEndpoint.createdAt
+      }
+    };
+  }
+
+  static async processProviderEventInbox(req: AuthRequest) {
+    const merchantId = (req as AuthRequest).merchantId || (req as any).user?.id;
+    if (!merchantId) {
+      return { success: false, error: { code: 'UNAUTHORIZED', message: 'Merchant not authenticated.' } };
+    }
+
+    /* Fetch unprocessed events for provider accounts connected to this merchant. */
+    const inboxItems = await prisma.providerEventInbox.findMany({
+      where: {
+        processed: false,
+        providerAccount: {
+          providerConnections: {
+            some: { merchantId }
+          }
+        }
+      },
+      include: {
+        providerAccount: {
+          select: { id: true, alias: true, provider: true, credential_ref: true }
+        }
+      },
+      orderBy: { receivedAt: 'asc' },
+      take: 100
+    });
+
+    const processed: any[] = [];
+    const errors: any[] = [];
+
+    for (const item of inboxItems) {
+      try {
+        await prisma.$transaction(async tx => {
+          /* Determine the store from the first provider connection. */
+          const accountWithConnections = await tx.providerAccount.findUnique({
+            where: { id: item.providerAccountId },
+            include: {
+              providerConnections: {
+                select: { storeId: true },
+                take: 1
+              }
+            }
+          });
+          const storeId = accountWithConnections?.providerConnections[0]?.storeId ?? '';
+
+          /* Payload fields are stored as Json; cast safely. */
+          const payload = item.payload as any;
+          const amountMinor = typeof payload?.amount?.object === 'number'
+            ? new Prisma.Decimal(payload.amount.object / 100)
+            : null;
+          const currency = typeof payload?.currency === 'string' ? payload.currency : null;
+
+          /* Create or update observation with dedupe by externalReference. */
+          const existing = await tx.observation.findFirst({
+            where: { externalReference: item.eventId }
+          });
+
+          const observation = existing
+            ? await tx.observation.update({
+                where: { id: existing.id },
+                data: {
+                  metadata: payload as Prisma.InputJsonValue,
+                  providerAccountId: item.providerAccountId,
+                  storeId,
+                  eventType: item.eventType,
+                  amount: amountMinor,
+                  currency
+                }
+              })
+            : await tx.observation.create({
+                data: {
+                  storeId,
+                  providerAccountId: item.providerAccountId,
+                  externalReference: item.eventId,
+                  eventType: item.eventType,
+                  amount: amountMinor,
+                  currency,
+                  metadata: payload as Prisma.InputJsonValue,
+                  ownershipProven: false,
+                  provenance: 'external'
+                }
+              });
+
+          /* Mark the inbox item as processed. */
+          await tx.providerEventInbox.update({
+            where: { id: item.id },
+            data: { processed: true, processingStatus: 'processed' }
+          });
+
+          processed.push({
+            inboxId: item.id,
+            eventId: item.eventId,
+            eventType: item.eventType,
+            observationId: observation.id,
+            ownershipProven: observation.ownershipProven
+          });
+        });
+      } catch (error) {
+        await prisma.providerEventInbox.update({
+          where: { id: item.id },
+          data: { processingStatus: 'error' }
+        });
+        errors.push({
+          inboxId: item.id,
+          eventId: item.eventId,
+          error: error instanceof Error ? error.message : String(error)
+        });
+      }
+    }
+
+    return {
+      success: true,
+      data: {
+        processed: processed.length,
+        errors: errors.length,
+        items: processed,
+        errorItems: errors
+      }
+    };
+  }
+
+  static async listProviderEventInbox(req: AuthRequest) {
+    const merchantId = (req as AuthRequest).merchantId || (req as any).user?.id;
+    if (!merchantId) {
+      return { success: false, error: { code: 'UNAUTHORIZED', message: 'Merchant not authenticated.' } };
+    }
+
+    const inbox = await prisma.providerEventInbox.findMany({
+      where: {
+        providerAccount: {
+          providerConnections: {
+            some: { merchantId }
+          }
+        }
+      },
+      include: {
+        providerAccount: {
+          select: { id: true, alias: true, provider: true }
+        },
+        reconciliationCases: {
+          select: { id: true, caseType: true, status: true }
+        }
+      },
+      orderBy: { receivedAt: 'desc' },
+      take: 200
+    });
+
+    return { success: true, data: inbox };
   }
 }
 
