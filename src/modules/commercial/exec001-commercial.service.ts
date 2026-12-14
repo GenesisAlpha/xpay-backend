@@ -272,7 +272,7 @@ export class Exec001CommercialService {
         updatedAt: new Date()
       }
     });
-    return { success: true, data: updated };
+    return { success: true, data: order };
   }
 
   /* ---------------------------------------------------------------
@@ -405,7 +405,7 @@ export class Exec001CommercialService {
         merchant: { select: { id: true, email: true } }
       }
     });
-    return { success: true, data: order };
+    return { success: true, data: updated };
   }
 
   static async adminGrantLicenseFromOrder(req: AuthRequest, orderId: string) {
@@ -578,7 +578,7 @@ export class Exec001CommercialService {
       }
     });
 
-    return { success: true, data: updated };
+    return { success: true, data: order };
   }
 
   /* ---------------------------------------------------------------

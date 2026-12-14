@@ -112,7 +112,7 @@ test('Billing flow: create order -> declare payment -> confirm -> approve -> gra
   assert.ok(declare.body.data.paymentDeclaredAt);
 
   /* Declared != confirmed: cannot grant license yet */
-  const prematureGrant = await request(`/admin/commercial/billing/orders/${orderId}/grant-license`, admin, 'POST');
+  const prematureGrant = await request(`/api/v1/commercial-exec001/admin/billing/orders/${orderId}/grant-license`, admin, 'POST');
   assert.equal(prematureGrant.status, 400);
 
   /* 3. Admin confirms payment (with evidence) */
@@ -124,7 +124,7 @@ test('Billing flow: create order -> declare payment -> confirm -> approve -> gra
   assert.ok(confirm.body.data.paymentConfirmedAt);
 
   /* 4. Admin approves (verifies) payment */
-  const approve = await request(`/admin/commercial/billing/orders/${orderId}/approve`, admin, 'POST', {
+  const approve = await request(`/api/v1/commercial-exec001/admin/billing/orders/${orderId}/approve`, admin, 'POST', {
     evidenceRef: confirm.body.data.evidenceRef
   });
   assert.equal(approve.status, 200, JSON.stringify(approve.body));
@@ -133,7 +133,7 @@ test('Billing flow: create order -> declare payment -> confirm -> approve -> gra
   assert.ok(approve.body.data.approvedAt);
 
   /* 5. Admin grants license (atomic: CommercialLicense + LicenseScope + audit + outbox) */
-  const grant = await request(`/admin/commercial/billing/orders/${orderId}/grant-license`, admin, 'POST');
+  const grant = await request(`/api/v1/commercial-exec001/admin/billing/orders/${orderId}/grant-license`, admin, 'POST');
   assert.equal(grant.status, 200, JSON.stringify(grant.body));
   assert.equal(grant.body.data.order.state, 'active');
   assert.ok(grant.body.data.commercialLicense.id);
@@ -144,7 +144,7 @@ test('Billing flow: create order -> declare payment -> confirm -> approve -> gra
   assert.deepEqual(grant.body.data.commercialLicense.currencies, ['EUR', 'BRL']);
 
   /* Verify audit event exists */
-  const audit = await request('/admin/commercial/audit', admin);
+  const audit = await request('/api/v1/commercial-exec001/admin/audit', admin);
   assert.equal(audit.status, 200);
   const licenseEvents = audit.body.data.filter((e: { action: string }) => e.action === 'LICENSE_GRANTED');
   assert.ok(licenseEvents.length > 0);
@@ -179,7 +179,7 @@ test('Billing: cannot approve without evidenceRef', async () => {
   });
 
   /* Approve without evidenceRef should fail */
-  const approve = await request(`/admin/commercial/billing/orders/${orderId}/approve`, admin, 'POST', {});
+  const approve = await request(`/api/v1/commercial-exec001/admin/billing/orders/${orderId}/approve`, admin, 'POST', {});
   assert.equal(approve.status, 400);
   assert.equal(approve.body.error.code, 'BAD_REQUEST');
 });
