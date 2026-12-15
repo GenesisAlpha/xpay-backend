@@ -72,7 +72,38 @@ async function request(path: string, actor?: string, method = 'GET', body?: obje
   return { status: res.status, body: await res.json() };
 }
 
+test('Legacy billing is disabled by default and commercial-exec001 admin routes enforce DB requireAdmin', async () => {
+  const prev = process.env.XPAY_LEGACY_BILLING_ENABLED;
+  delete process.env.XPAY_LEGACY_BILLING_ENABLED;
+  try {
+    const blocked = await request('/api/v1/commercial-exec001/merchant/billing/orders', merchant, 'POST', {
+      railId: rail,
+      orderReference: `ORD_DISABLED_${randomUUID()}`,
+      amount: 1915,
+      currency: 'EUR',
+      idempotencyKey: `bill_disabled_${randomUUID()}`,
+      entitlementSnapshot: { planCode: 'STARTER', planVersion: 1 }
+    });
+    assert.equal(blocked.status, 503);
+    assert.equal(blocked.body.error.code, 'BILLING_DISABLED');
+
+    const nonAdminLicenses = await request('/api/v1/commercial-exec001/admin/licenses', merchant, 'GET');
+    assert.equal(nonAdminLicenses.status, 403);
+    assert.equal(nonAdminLicenses.body.error.code, 'FORBIDDEN');
+
+    const nonAdminOrders = await request('/api/v1/commercial-exec001/admin/billing/orders', merchant, 'GET');
+    assert.equal(nonAdminOrders.status, 403);
+    assert.equal(nonAdminOrders.body.error.code, 'FORBIDDEN');
+  } finally {
+    if (prev === undefined) delete process.env.XPAY_LEGACY_BILLING_ENABLED;
+    else process.env.XPAY_LEGACY_BILLING_ENABLED = prev;
+  }
+});
+
 test('Billing flow: create order -> declare payment -> confirm -> approve -> grant license (atomic)', async () => {
+  const prev = process.env.XPAY_LEGACY_BILLING_ENABLED;
+  process.env.XPAY_LEGACY_BILLING_ENABLED = 'true';
+  try {
   const idempotencyKey = `bill_${randomUUID()}`;
   const orderRef = `ORD_${randomUUID()}`;
 
@@ -161,9 +192,16 @@ test('Billing flow: create order -> declare payment -> confirm -> approve -> gra
   assert.ok(outbox);
   assert.equal(outbox.channel, 'telegram');
   assert.equal(outbox.status, 'pending');
+  } finally {
+    if (prev === undefined) delete process.env.XPAY_LEGACY_BILLING_ENABLED;
+    else process.env.XPAY_LEGACY_BILLING_ENABLED = prev;
+  }
 });
 
 test('Billing: cannot approve without evidenceRef', async () => {
+  const prev = process.env.XPAY_LEGACY_BILLING_ENABLED;
+  process.env.XPAY_LEGACY_BILLING_ENABLED = 'true';
+  try {
   const idempotencyKey = `bill_noev_${randomUUID()}`;
   const create = await request('/api/v1/commercial-exec001/merchant/billing/orders', merchant, 'POST', {
     railId: rail,
@@ -187,4 +225,8 @@ test('Billing: cannot approve without evidenceRef', async () => {
   const approve = await request(`/api/v1/commercial-exec001/admin/billing/orders/${orderId}/approve`, admin, 'POST', {});
   assert.equal(approve.status, 400);
   assert.equal(approve.body.error.code, 'BAD_REQUEST');
+  } finally {
+    if (prev === undefined) delete process.env.XPAY_LEGACY_BILLING_ENABLED;
+    else process.env.XPAY_LEGACY_BILLING_ENABLED = prev;
+  }
 });

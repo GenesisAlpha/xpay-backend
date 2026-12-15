@@ -476,7 +476,6 @@ model LicenseScope {
   merchant Merchant   @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   store    Store?     @relation(fields: [storeId], references: [id], onDelete: SetNull)
   commercialLicense CommercialLicense? @relation(fields: [commercialLicenseId], references: [id], onDelete: SetNull)
-  marketplaceRequest MarketplaceRequest?
   routeGrants RouteGrant[]
 
   @@index([merchantId])
@@ -586,6 +585,7 @@ model PlatformBillingOrder {
   merchant Merchant    @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   rail     PlatformBillingRail? @relation(fields: [railId], references: [id], onDelete: SetNull)
   commercialLicense CommercialLicense? @relation(fields: [commercialLicenseId], references: [id], onDelete: SetNull)
+  marketplaceRequest MarketplaceRequest?
 
   @@index([merchantId])
   @@index([orderReference])
