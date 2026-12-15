@@ -521,6 +521,7 @@ export class ControlPlaneService {
   }
 
   static async createPlatformBillingOrder(req: AuthRequest, body: any) {
+    if (process.env.XPAY_LEGACY_BILLING_ENABLED !== 'true') return { success: false, error: { code: 'BILLING_DISABLED', message: 'Legacy billing disabled.' } };
     const {
       merchantId,
       railId,
@@ -557,6 +558,8 @@ export class ControlPlaneService {
   }
 
   static async approvePlatformBillingOrder(req: AuthRequest, orderId: string, body: any) {
+    if (process.env.XPAY_LEGACY_BILLING_ENABLED !== 'true') return { success: false, error: { code: 'BILLING_DISABLED', message: 'Legacy billing disabled.' } };
+    if (await prisma.marketplaceRequest.findFirst({where:{billingOrderId:orderId},select:{id:true}})) return {success:false,error:{code:'MARKETPLACE_ORDER_USE_MARKETPLACE_API',message:'Use marketplace receipt reconciliation.'}};
     const { evidenceRef } = body;
     const approverId = (req as AuthRequest).merchantId || (req as any).user?.id;
 

@@ -36,6 +36,7 @@ import payoutRequestsRoutes from '../modules/payout-requests/routes/payout-reque
 import storeControlRoutes from '../modules/store-control/routes/store-control.routes';
 import controlPlaneRoutes from '../modules/control-plane/control-plane.routes';
 import commercialExec001Routes from '../modules/commercial/exec001-commercial.routes';
+import marketplaceRoutes from '../modules/marketplace/marketplace.routes';
 import observerRoutes from '../modules/observer/observer.routes';
 
 import { authMiddleware } from '../middleware/auth.middleware';
@@ -200,6 +201,7 @@ app.get('/api/health', async (req, res) => {
 |--------------------------------------------------------------------------
 */
 
+app.use('/api/v1/marketplace', checkoutRateLimiter, marketplaceRoutes);
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/checkout', checkoutRateLimiter, checkoutRoutes);
 app.use('/api/v1/payment-links', checkoutRateLimiter, publicPaymentLinkRoutes);

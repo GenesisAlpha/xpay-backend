@@ -37,6 +37,7 @@ model Merchant {
   riskCases        RiskCase[] @relation("RiskCaseMerchant")
   merchantCommunications MerchantCommunication[]
   observerRequests ObserverRequest[] @relation("ObserverRequestMerchant")
+  marketplaceRequests MarketplaceRequest[]
   platformBillingOrders PlatformBillingOrder[]
   paymentAttempts  PaymentAttempt[]
   feePolicies      FeePolicy[]
@@ -475,6 +476,7 @@ model LicenseScope {
   merchant Merchant   @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   store    Store?     @relation(fields: [storeId], references: [id], onDelete: SetNull)
   commercialLicense CommercialLicense? @relation(fields: [commercialLicenseId], references: [id], onDelete: SetNull)
+  marketplaceRequest MarketplaceRequest?
   routeGrants RouteGrant[]
 
   @@index([merchantId])
@@ -897,3 +899,40 @@ model CommercialAuditEvent {
 
 
 
+
+model MarketplaceOffer {
+ slug String @id
+ kind String
+ label String
+ title String
+ description String
+ prices Json
+ status String @default("DRAFT")
+ termsVersion String @map("terms_version")
+ updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+ requests MarketplaceRequest[]
+ @@map("marketplace_offers")
+}
+model MarketplaceRequest {
+ id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+ merchantId String @map("merchant_id") @db.Uuid
+ offerSlug String @map("offer_slug")
+ offerSnapshot Json @map("offer_snapshot")
+ currency String
+ amountMinor Int @map("amount_minor")
+ idempotencyKey String @map("idempotency_key")
+ status String @default("REQUESTED")
+ billingOrderId String? @unique @map("billing_order_id") @db.Uuid
+ paymentInstructions Json? @map("payment_instructions")
+ paymentReference String? @map("payment_reference")
+ receiptKey String? @unique @map("receipt_key")
+ fulfilledAt DateTime? @map("fulfilled_at") @db.Timestamptz
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+ updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+ merchant Merchant @relation(fields:[merchantId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ offer MarketplaceOffer @relation(fields:[offerSlug],references:[slug],onDelete:NoAction,onUpdate:NoAction)
+ billingOrder PlatformBillingOrder? @relation(fields:[billingOrderId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([merchantId,idempotencyKey])
+ @@index([merchantId,createdAt],map:"marketplace_requests_owner")
+ @@map("marketplace_requests")
+}

@@ -1,5 +1,5 @@
 ﻿import { Router } from 'express';
-import { authMiddleware } from '../../middleware/auth.middleware';
+import { authMiddleware, requireAdmin } from '../../middleware/auth.middleware';
 import prisma from '../../core/prisma';
 import Exec001CommercialService from './exec001-commercial.service';
 
@@ -57,6 +57,7 @@ merchantRouter.get('/billing/orders', async (req, res) => {
 });
 
 merchantRouter.post('/billing/orders', async (req, res) => {
+  if(process.env.XPAY_LEGACY_BILLING_ENABLED !== 'true') return res.status(503).json({success:false,error:{code:'BILLING_DISABLED'}});
   try {
     const result = await Exec001CommercialService.createBillingOrder(req as any, req.body);
     if (!result.success) {
@@ -69,6 +70,9 @@ merchantRouter.post('/billing/orders', async (req, res) => {
 });
 
 merchantRouter.post('/billing/orders/:id/declare-payment', async (req, res) => {
+  if(process.env.XPAY_LEGACY_BILLING_ENABLED !== 'true') return res.status(503).json({success:false,error:{code:'BILLING_DISABLED'}});
+  const marketplaceOrder = await prisma.marketplaceRequest.findFirst({where:{billingOrderId:String(req.params.id)},select:{id:true}});
+  if(marketplaceOrder) return res.status(409).json({success:false,error:{code:'MARKETPLACE_ORDER_USE_MARKETPLACE_API'}});
   try {
     const result = await Exec001CommercialService.declarePayment(req as any, req.params.id, req.body);
     if (!result.success) {
@@ -81,6 +85,9 @@ merchantRouter.post('/billing/orders/:id/declare-payment', async (req, res) => {
 });
 
 merchantRouter.post('/billing/orders/:id/confirm-payment', async (req, res) => {
+  if(process.env.XPAY_LEGACY_BILLING_ENABLED !== 'true') return res.status(503).json({success:false,error:{code:'BILLING_DISABLED'}});
+  const marketplaceOrder = await prisma.marketplaceRequest.findFirst({where:{billingOrderId:String(req.params.id)},select:{id:true}});
+  if(marketplaceOrder) return res.status(409).json({success:false,error:{code:'MARKETPLACE_ORDER_USE_MARKETPLACE_API'}});
   try {
     const result = await Exec001CommercialService.confirmPayment(req as any, req.params.id, req.body);
     if (!result.success) {
@@ -134,6 +141,7 @@ router.use('/merchant', merchantRouter);
  * Admin-scoped route
  * --------------------------------------------------------------- */
 const adminRouter = Router();
+adminRouter.use(requireAdmin);
 
 adminRouter.get('/licenses', async (req, res) => {
   try {
@@ -175,6 +183,9 @@ adminRouter.get('/billing/orders', async (req, res) => {
 });
 
 adminRouter.post('/billing/orders/:id/approve', async (req, res) => {
+  if(process.env.XPAY_LEGACY_BILLING_ENABLED !== 'true') return res.status(503).json({success:false,error:{code:'BILLING_DISABLED'}});
+  const marketplaceOrder = await prisma.marketplaceRequest.findFirst({where:{billingOrderId:String(req.params.id)},select:{id:true}});
+  if(marketplaceOrder) return res.status(409).json({success:false,error:{code:'MARKETPLACE_ORDER_USE_MARKETPLACE_API'}});
   try {
     const result = await Exec001CommercialService.adminApproveBillingOrder(req as any, req.params.id, req.body);
     if (!result.success) {
@@ -187,6 +198,9 @@ adminRouter.post('/billing/orders/:id/approve', async (req, res) => {
 });
 
 adminRouter.post('/billing/orders/:id/grant-license', async (req, res) => {
+  if(process.env.XPAY_LEGACY_BILLING_ENABLED !== 'true') return res.status(503).json({success:false,error:{code:'BILLING_DISABLED'}});
+  const marketplaceOrder = await prisma.marketplaceRequest.findFirst({where:{billingOrderId:String(req.params.id)},select:{id:true}});
+  if(marketplaceOrder) return res.status(409).json({success:false,error:{code:'MARKETPLACE_ORDER_USE_MARKETPLACE_API'}});
   try {
     const result = await Exec001CommercialService.adminGrantLicenseFromOrder(req as any, req.params.id);
     if (!result.success) {
