@@ -28,7 +28,7 @@ router.put('/admin/catalog/:slug',authMiddleware,requireAdmin,async(req,res)=>{
  const code=slug.parse(req.params.slug);const input=z.strictObject({kind:z.enum(['SERVICE','LICENSE']),label:z.string().min(1).max(100),title:z.string().min(1).max(160),description:z.string().min(1).max(2000),prices,status:z.enum(['DRAFT','PUBLISHED','ARCHIVED']),termsVersion:z.string().min(1).max(80)}).parse(req.body);
  res.json({success:true,data:await prisma.marketplaceOffer.upsert({where:{slug:code},create:{slug:code,...input},update:input})});
 });
-router.get('/admin/requests',authMiddleware,requireAdmin,async(_req,res)=>{res.json({success:true,data:await prisma.marketplaceRequest.findMany({take:100,orderBy:{createdAt:'desc'}})});});
+router.get('/admin/requests',authMiddleware,requireAdmin,async(_req,res)=>{res.json({success:true,data:await prisma.marketplaceRequest.findMany({take:100,orderBy:{createdAt:'desc'},include:{billingOrder:{select:{state:true,orderReference:true,quoteExpiry:true}}}})});});
 router.patch('/admin/requests/:id',authMiddleware,requireAdmin,async(req,res)=>{
  const id=z.uuid().parse(req.params.id);const input=z.strictObject({status:z.enum(['REVIEWING','APPROVED','DECLINED','CANCELLED'])}).parse(req.body);
  const result=await prisma.marketplaceRequest.updateMany({where:{id,status:{in:['REQUESTED','REVIEWING']}},data:{status:input.status}});if(result.count!==1)return res.status(409).json({success:false,error:{code:'INVALID_TRANSITION'}});

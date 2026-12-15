@@ -476,6 +476,7 @@ model LicenseScope {
   merchant Merchant   @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   store    Store?     @relation(fields: [storeId], references: [id], onDelete: SetNull)
   commercialLicense CommercialLicense? @relation(fields: [commercialLicenseId], references: [id], onDelete: SetNull)
+  marketplaceRequest MarketplaceRequest?
   routeGrants RouteGrant[]
 
   @@index([merchantId])
@@ -930,6 +931,7 @@ model MarketplaceRequest {
  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
  merchant Merchant @relation(fields:[merchantId],references:[id],onDelete:NoAction,onUpdate:NoAction)
  offer MarketplaceOffer @relation(fields:[offerSlug],references:[slug],onDelete:NoAction,onUpdate:NoAction)
+ billingOrder PlatformBillingOrder? @relation(fields:[billingOrderId],references:[id],onDelete:NoAction,onUpdate:NoAction)
  @@unique([merchantId,idempotencyKey])
  @@index([merchantId,createdAt],map:"marketplace_requests_owner")
  @@map("marketplace_requests")
