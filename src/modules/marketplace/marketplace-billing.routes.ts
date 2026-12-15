@@ -6,11 +6,23 @@ import { authMiddleware, requireAdmin, type AuthRequest } from '../../middleware
 const router = Router();
 const uid = z.uuid();
 const short = z.string().trim().min(1).max(200);
-const rails = { EUR:'eur_iban', BRL:'pix_brl', USDT:'usdt' } as const;
+const railsByCurrency: Record<string, readonly string[]> = {
+  EUR: ['eur_iban'],
+  GBP: ['gbp_iban'],
+  BRL: ['pix_brl'],
+  USDT: ['usdt_erc20', 'usdt_trc20', 'usdt_solana', 'usdt'],
+  BTC: ['btc_bitcoin']
+};
+const nonPolygonNetwork = short.refine(v => !/polygon|matic/i.test(v), 'POLYGON_EXCLUDED');
 const approvedConfig = z.discriminatedUnion('rail',[
- z.strictObject({rail:z.literal('eur_iban'),approved:z.literal(true),beneficiary:short,iban:z.string().regex(/^[A-Z]{2}[0-9]{2}[A-Z0-9]{10,30}$/)}),
+ z.strictObject({rail:z.literal('eur_iban'),approved:z.literal(true),beneficiary:short,iban:z.string().regex(/^[A-Z]{2}[0-9]{2}[A-Z0-9]{10,30}$/),bic:short.optional(),bank:short.optional()}),
+ z.strictObject({rail:z.literal('gbp_iban'),approved:z.literal(true),beneficiary:short,iban:z.string().regex(/^[A-Z]{2}[0-9]{2}[A-Z0-9]{10,30}$/),bic:short.optional(),bank:short.optional()}),
  z.strictObject({rail:z.literal('pix_brl'),approved:z.literal(true),beneficiary:short,pixKey:short,pixCopyPaste:z.string().min(1).max(600).optional()}),
- z.strictObject({rail:z.literal('usdt'),approved:z.literal(true),beneficiary:short,network:short,address:short,asset:z.literal('USDT')})
+ z.strictObject({rail:z.literal('usdt_erc20'),approved:z.literal(true),beneficiary:short,network:z.literal('Ethereum'),address:z.string().regex(/^0x[0-9a-fA-F]{40}$/),asset:z.literal('USDT')}),
+ z.strictObject({rail:z.literal('usdt_trc20'),approved:z.literal(true),beneficiary:short,network:z.literal('TRON'),address:z.string().regex(/^T[1-9A-HJ-NP-Za-km-z]{33}$/),asset:z.literal('USDT')}),
+ z.strictObject({rail:z.literal('usdt_solana'),approved:z.literal(true),beneficiary:short,network:z.literal('Solana'),address:z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/),asset:z.literal('USDT')}),
+ z.strictObject({rail:z.literal('btc_bitcoin'),approved:z.literal(true),beneficiary:short,network:z.literal('Bitcoin'),address:z.string().regex(/^(bc1|[13])[a-zA-HJ-NP-Z0-9]{25,62}$/),asset:z.literal('BTC')}),
+ z.strictObject({rail:z.literal('usdt'),approved:z.literal(true),beneficiary:short,network:nonPolygonNetwork,address:short,asset:z.literal('USDT')})
 ]);
 const err = (res:any,status:number,code:string)=>res.status(status).json({success:false,error:{code}});
 function paymentsEnabled(){return process.env.XPAY_MARKETPLACE_PAYMENT_ENABLED==='true';}
@@ -25,17 +37,20 @@ router.get('/requests/:id/payment',authMiddleware,async(req:AuthRequest,res)=>{
 // License offers remain inquiry-only until the route/entitlement and paid grant engine is homologated.
 router.post('/admin/requests/:id/payment',authMiddleware,requireAdmin,async(req:AuthRequest,res)=>{
  if(!paymentsEnabled())return err(res,503,'PAYMENT_DISABLED');
- const id=uid.parse(req.params.id);z.strictObject({}).parse(req.body??{});
+ const id=uid.parse(req.params.id);const bodyInput=z.strictObject({rail:z.enum(['eur_iban','gbp_iban','pix_brl','usdt_erc20','usdt_trc20','usdt_solana','btc_bitcoin','usdt']).optional()}).parse(req.body??{});
  const row=await prisma.marketplaceRequest.findUnique({where:{id}});
  if(!row||row.status!=='APPROVED')return err(res,409,'REVIEW_REQUIRED');
  if(row.billingOrderId)return res.json({success:true,data:{id:row.billingOrderId}});
  const snap=z.object({kind:z.literal('SERVICE'),title:short,termsVersion:short}).safeParse(row.offerSnapshot);
  if(!snap.success)return err(res,409,'SERVICE_ONLY');
- const cur=z.enum(['EUR','BRL','USDT']).parse(row.currency);
- const rail=await prisma.platformBillingRail.findFirst({where:{rail:rails[cur],isActive:true}});
+ const cur=z.enum(['EUR','GBP','BRL','USDT','BTC']).parse(row.currency);
+ const allowedRails=railsByCurrency[cur]??[];
+ if(bodyInput.rail&&!allowedRails.includes(bodyInput.rail))return err(res,400,'RAIL_CURRENCY_MISMATCH');
+ const targetRails=bodyInput.rail?[bodyInput.rail]:[...allowedRails];
+ const rail=await prisma.platformBillingRail.findFirst({where:{rail:{in:targetRails},isActive:true}});
  if(!rail)return err(res,409,'RAIL_NOT_CONFIGURED');
  const config=approvedConfig.safeParse((rail.configJson as Record<string,unknown>)?.marketplacePayment);
- if(!config.success||config.data.rail!==rails[cur])return err(res,409,'BENEFICIARY_NOT_APPROVED');
+ if(!config.success||config.data.rail!==rail.rail)return err(res,409,'BENEFICIARY_NOT_APPROVED');
  const {approved:_approved,...instructions}=config.data;
  try{
  const data=await prisma.$transaction(async tx=>{

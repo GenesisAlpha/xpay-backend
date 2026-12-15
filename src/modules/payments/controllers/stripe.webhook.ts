@@ -16,6 +16,7 @@ import { tryDecryptCredentials } from '../../../core/utils/vault-crypto';
 import { currencyMinorUnitFactor, isZeroDecimalCurrency } from '../../../core/utils/currency-units';
 import { resolveLegacyCheckoutSession } from '../services/checkout-transaction.service';
 import { Exec001CommercialService } from '../../commercial/exec001-commercial.service';
+import { handleUntaggedStripeObserverEvent } from '../../observer/stripe-observer-binding.service';
 
 /*
  * Instance used exclusively for webhook signature verification —
@@ -347,77 +348,38 @@ export const handleStripeWebhook =
         }
       }
 
-      /* Catch-all para modo Observer: pagamentos Stripe sem xpay_transaction_id
-       * e sem xpay_observer_store_code sao atribuidos ao merchant observador
-       * (LBusiness), pois partilham a mesma conta Stripe e todo o fluxo nao-orquestrado
-       * e considerado deles nesta fase.
-       *
-       * GUARDA DE SEGURANCA: apenas atribui se o signer do webhook corresponder
-       * a um gateway vault do merchant LBusiness. Nao atribuimos pagamentos de
-       * contas Stripe desconhecidas ao LBusiness por defeito.
+      /*
+       * Authorized Observer campaign binding for untagged Stripe payments.
+       * Never blindly attributes unknown payments to LBusiness; verifies
+       * signer scope, livemode, and explicit store observerBindings (e.g.
+       * external Checkout Session origin / campaign slug). Unmatched verified
+       * events are always persisted in provider_event_inbox + reconciliation_cases.
        */
-      if (!transaction && !observerStoreCode) {
-        const observerStore = await prisma.store.findFirst({
-          where: { storeCode: 'LBusiness', processingMode: 'OBSERVER' },
-          include: { merchant: true }
+      if (!transaction && !observerStoreCode && paymentIntent?.id) {
+        const obsRes = await handleUntaggedStripeObserverEvent({
+          eventId: event.id,
+          eventType: String(event.type),
+          livemode: Boolean(event.livemode),
+          paymentIntent,
+          signer
         });
 
-        if (observerStore) {
-          /* Verificar se o signer pertence a um vault do merchant LBusiness */
-          const lbusinessVaults = await prisma.gatewayVault.findMany({
-            where: {
-              merchantId: observerStore.merchantId,
-              provider: { contains: 'stripe', mode: 'insensitive' },
-              isActive: true
-            },
-            select: { id: true }
-          });
-
-          const lbusinessVaultIds = new Set(lbusinessVaults.map(v => v.id));
-          const signerMatchesLBusiness = lbusinessVaultIds.size > 0
-            && Array.from(signer.vaultIds).some(vaultId => lbusinessVaultIds.has(vaultId));
-
-          if (!signerMatchesLBusiness) {
-            logger.warn('stripe_webhook_catchall_rejected', {
-              reason: 'signer_not_lbusiness_vault',
-              eventId: event.id,
-              providerPiId: paymentIntent.id,
-              signerVaultIds: Array.from(signer.vaultIds),
-              lbusinessVaultIds: Array.from(lbusinessVaultIds)
-            });
-            return res.status(200).json({ received: true, ignored: true });
-          }
-
-          transaction = await prisma.transaction.create({
-            data: {
-              merchantId: observerStore.merchantId,
-              storeId: observerStore.id,
-              reference: `obs_${paymentIntent.id}`,
-              customerEmail: paymentIntent?.metadata?.customer_email ?? null,
-              customer: paymentIntent?.metadata?.customer_name ?? null,
-              amount: Number(((paymentIntent?.amount ?? 0) / 100).toFixed(2)),
-              currency: (paymentIntent?.currency ?? 'eur').toUpperCase(),
-              status: 'pending',
-              method: 'card',
-              gateway: 'stripe',
-              providerId: paymentIntent.id,
-              metadata: {
-                observer: true,
-                observerStoreCode: 'LBusiness',
-                source: 'stripe_webhook_catchall',
-                signerVerified: true
-              },
-              rawRequest: { paymentIntentId: paymentIntent.id }
-            }
-          });
-
-          logger.info('stripe_webhook_observer_catchall', {
-            transactionId: transaction!.id,
-            merchantId: observerStore.merchantId,
-            providerPiId: paymentIntent.id,
-            signerVerified: true
+        if (obsRes.matched) {
+          return res.status(200).json({
+            received: true,
+            observerMatched: true,
+            storeCode: obsRes.store?.storeCode ?? null,
+            transactionId: obsRes.transactionId ?? null,
+            observationId: obsRes.observationId ?? null
           });
         }
+
+        return res.status(200).json({
+          received: true,
+          unmatched: true,
+          inboxId: obsRes.inboxId,
+          reconciliationCaseId: obsRes.reconciliationCaseId ?? null
+        });
       }
 
       if (!transaction || !providerPiId) {

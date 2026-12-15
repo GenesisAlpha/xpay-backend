@@ -38,6 +38,11 @@ import controlPlaneRoutes from '../modules/control-plane/control-plane.routes';
 import commercialExec001Routes from '../modules/commercial/exec001-commercial.routes';
 import marketplaceRoutes from '../modules/marketplace/marketplace.routes';
 import observerRoutes from '../modules/observer/observer.routes';
+import observerAdminRoutes from '../modules/observer/observer-admin.routes';
+import {
+  getMerchantObserverAnalyticalSummary,
+  reconcileStripeObserverPayments
+} from '../modules/observer/stripe-observer-binding.service';
 
 import { authMiddleware } from '../middleware/auth.middleware';
 import {
@@ -110,6 +115,13 @@ app.post(
   handleStripeWebhook
 );
 
+/* Legacy Stripe webhook path preserved (e.g. /webhook/stripe/xpay_live_vivachurch) */
+app.post(
+  '/webhook/stripe/:alias',
+  express.raw({ type: 'application/json', limit: '256kb' }),
+  handleStripeWebhook
+);
+
 app.use(
   express.json({
     limit: '256kb'
@@ -159,6 +171,22 @@ if (settlementCronEnabled) {
   logger.info('cron_settlement_disabled', {
     hint: 'Settlements released manually (XPAYMENTS_SETTLEMENT_CRON_ENABLED != true).'
   });
+}
+
+const observerReconcileEnabled =
+  String(process.env.STRIPE_OBSERVER_RECONCILIATION_ENABLED ?? 'true')
+    .trim()
+    .toLowerCase() === 'true';
+
+if (observerReconcileEnabled && env.nodeEnv !== 'test' && (process.env.STRIPE_SECRET_KEY ?? '').trim().length > 0) {
+  cron.schedule('*/5 * * * *', () => {
+    reconcileStripeObserverPayments({ lookbackHours: 24 }).catch(error =>
+      logger.error('cron_observer_reconcile_failed', {
+        error: error instanceof Error ? error.message : String(error)
+      })
+    );
+  });
+  logger.info('cron_observer_reconcile_enabled', { schedule: '*/5 * * * *' });
 }
 
 /*
@@ -252,7 +280,16 @@ api.use('/payout-requests', payoutRequestsRoutes);
 api.use('/risk', riskRoutes);
 api.use('/treasury', treasuryRoutes);
 api.use('/commercial', commercialRoutes);
+api.get('/observer/live-summary', async (req: any, res) => {
+  try {
+    const data = await getMerchantObserverAnalyticalSummary(req.merchantId);
+    return res.json({ success: true, data });
+  } catch {
+    return res.status(500).json({ success: false, error: { code: 'OBSERVER_SUMMARY_ERROR' } });
+  }
+});
 api.use('/observer', observerRoutes);
+api.use('/admin/observer', observerAdminRoutes);
 api.use('/admin/commercial', adminCommercialRoutes);
 
 api.use('/', commerceRoutes);
