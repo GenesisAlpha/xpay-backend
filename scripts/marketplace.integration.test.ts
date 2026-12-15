@@ -40,11 +40,9 @@ before(async () => {
       (${merchantAId}::uuid, ${`mkt-a-${merchantAId}@example.test`}, 'Mkt Merchant A', 'fixture', 'active', 'TIER_C_STANDARD', now()),
       (${merchantBId}::uuid, ${`mkt-b-${merchantBId}@example.test`}, 'Mkt Merchant B', 'fixture', 'active', 'TIER_C_STANDARD', now())
   `;
-  await prisma.$executeRaw`
-    INSERT INTO wallets (id, merchant_id, currency, balance, available_balance, reserved_balance, updated_at)
-    VALUES (${randomUUID()}::uuid, ${merchantAId}::uuid, 'EUR', 0, 0, 0, now())
-    ON CONFLICT DO NOTHING
-  `;
+  await prisma.wallet.create({
+    data: { merchantId: merchantAId, currency: 'EUR', balance: 0, available: 0, reserved: 0 }
+  });
   await prisma.$executeRaw`
     INSERT INTO platform_billing_rails (id, rail, beneficiary_ref, config_json, is_active, created_at, updated_at)
     VALUES (${railEurId}::uuid, 'eur_iban', 'UNAPPROVED_PLACEHOLDER', '{"secret":"do-not-leak"}'::jsonb, true, now(), now())
