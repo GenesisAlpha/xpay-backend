@@ -124,7 +124,7 @@ export async function recordProviderInboxEvent(params: {
       eventId: params.eventId,
       eventType: params.eventType,
       payload: params.payload as Prisma.InputJsonValue,
-      processingStatus: params.processingStatus ?? 'received',
+      processingStatus: params.processingStatus ?? 'pending',
       processed: params.processed ?? false,
       dedupeKey
     },
@@ -315,7 +315,7 @@ export async function handleUntaggedStripeObserverEvent(params: {
       sessionId: context.sessionId,
       sessionOrigins: context.sessionUrls.map(u => safeOrigin(u)).filter(Boolean)
     },
-    processingStatus: 'received',
+    processingStatus: 'pending',
     processed: false
   });
 
@@ -476,7 +476,7 @@ export async function handleUntaggedStripeObserverEvent(params: {
   // Unmatched event: NEVER silently drop and NEVER blindly attribute to LBusiness!
   await prisma.providerEventInbox.update({
     where: { id: inbox.id },
-    data: { processingStatus: 'unmatched', processed: false }
+    data: { processingStatus: 'reconciliation', processed: false }
   });
 
   const existingCase = await prisma.reconciliationCase.findFirst({
