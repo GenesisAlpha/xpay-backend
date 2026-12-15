@@ -921,6 +921,11 @@ model MarketplaceRequest {
  amountMinor Int @map("amount_minor")
  idempotencyKey String @map("idempotency_key")
  status String @default("REQUESTED")
+ billingOrderId String? @unique @map("billing_order_id") @db.Uuid
+ paymentInstructions Json? @map("payment_instructions")
+ paymentReference String? @map("payment_reference")
+ receiptKey String? @unique @map("receipt_key")
+ fulfilledAt DateTime? @map("fulfilled_at") @db.Timestamptz
  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
  merchant Merchant @relation(fields:[merchantId],references:[id],onDelete:NoAction,onUpdate:NoAction)
