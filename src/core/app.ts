@@ -39,7 +39,6 @@ import commercialExec001Routes from '../modules/commercial/exec001-commercial.ro
 import observerRoutes from '../modules/observer/observer.routes';
 
 import { authMiddleware } from '../middleware/auth.middleware';
-import { csrfProtection } from '../middleware/csrf.middleware';
 import {
   checkoutRateLimiter,
   paymentsRateLimiter,
@@ -94,7 +93,9 @@ app.use(
   })
 );
 
-app.use(csrfProtection);
+/* Note: Auth uses stateless Bearer JWT / API keys (no auth cookies), and
+ * csrfProtection had no token-issuing endpoint — enforcing double-submit CSRF
+ * cookies broke /api/v1/auth/* and /api/v1/checkout/initiate with 403. */
 
 /*
  * Stripe webhook endpoint.
