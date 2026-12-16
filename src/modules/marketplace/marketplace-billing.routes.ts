@@ -112,5 +112,19 @@ router.post('/admin/requests/:id/fulfill',authMiddleware,requireAdmin,async(req,
  return res.json({success:true,data:{state:'fulfilled'}});
 });
 const onError:ErrorRequestHandler=(error,_req,res,_next)=>{res.status(error instanceof z.ZodError?400:500).json({success:false,error:{code:error instanceof z.ZodError?'INVALID_REQUEST':'MARKETPLACE_PAYMENT_ERROR'}});};
+router.get('/admin/rails',authMiddleware,requireAdmin,async(_req,res)=>{
+ const rows=await prisma.platformBillingRail.findMany({orderBy:{rail:'asc'},take:50});
+ return res.json({success:true,data:{supportedV3Rails:['eur_iban','gbp_iban','pix_brl','usdt_erc20','usdt_trc20','usdt_solana','btc_bitcoin'],excludedNetworks:['Polygon'],rails:rows.map(r=>({id:r.id,rail:r.rail,beneficiaryRef:r.beneficiaryRef,isActive:r.isActive,marketplacePayment:(r.configJson as Record<string,unknown>)?.marketplacePayment??null,updatedAt:r.updatedAt}))}});
+});
+router.put('/admin/rails/:rail',authMiddleware,requireAdmin,async(req,res)=>{
+ const railCode=z.enum(['eur_iban','gbp_iban','pix_brl','usdt_erc20','usdt_trc20','usdt_solana','btc_bitcoin']).parse(req.params.rail);
+ const input=z.strictObject({beneficiaryRef:short,isActive:z.boolean().default(false),marketplacePayment:approvedConfig}).parse(req.body);
+ if(input.marketplacePayment.rail!==railCode)return err(res,400,'RAIL_MISMATCH');
+ const existing=await prisma.platformBillingRail.findUnique({where:{rail:railCode}});
+ const prevCfg=(existing?.configJson&&typeof existing.configJson==='object'?existing.configJson:{}) as Record<string,unknown>;
+ const nextCfg={...prevCfg,marketplacePayment:input.marketplacePayment};
+ const saved=await prisma.platformBillingRail.upsert({where:{rail:railCode},create:{rail:railCode,beneficiaryRef:input.beneficiaryRef,isActive:input.isActive,configJson:nextCfg},update:{beneficiaryRef:input.beneficiaryRef,isActive:input.isActive,configJson:nextCfg}});
+ return res.json({success:true,data:{id:saved.id,rail:saved.rail,beneficiaryRef:saved.beneficiaryRef,isActive:saved.isActive,marketplacePayment:input.marketplacePayment,updatedAt:saved.updatedAt}});
+});
 router.use(onError);
 export default router;
