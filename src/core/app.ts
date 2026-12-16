@@ -8,6 +8,7 @@ import './env';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
 import cron from 'node-cron';
 import { PrismaClient } from '@prisma/client';
 
@@ -26,11 +27,22 @@ import riskRoutes from '../modules/risk/routes/risk.routes';
 import merchantRoutes from '../modules/merchant/routes/merchant.routes';
 import gatewayRoutes from '../modules/gateway/routes/gateway.routes';
 import commerceRoutes from '../modules/commerce/routes/commerce.routes';
+import publicPaymentLinkRoutes from '../modules/commerce/routes/public-payment-links.routes';
 import developerRoutes from '../modules/developer/routes/developer.routes';
 import adminRoutes from '../modules/admin/routes/admin.routes';
+import commercialRoutes, { adminCommercialRoutes } from '../modules/commercial/routes/commercial.routes';
 import stripeCompatRoutes from '../modules/stripe-compat/routes/stripe-compat.routes';
 import payoutRequestsRoutes from '../modules/payout-requests/routes/payout-requests.routes';
 import storeControlRoutes from '../modules/store-control/routes/store-control.routes';
+import controlPlaneRoutes from '../modules/control-plane/control-plane.routes';
+import commercialExec001Routes from '../modules/commercial/exec001-commercial.routes';
+import marketplaceRoutes from '../modules/marketplace/marketplace.routes';
+import observerRoutes from '../modules/observer/observer.routes';
+import observerAdminRoutes from '../modules/observer/observer-admin.routes';
+import {
+  getMerchantObserverAnalyticalSummary,
+  reconcileStripeObserverPayments
+} from '../modules/observer/stripe-observer-binding.service';
 
 import { authMiddleware } from '../middleware/auth.middleware';
 import {
@@ -50,6 +62,7 @@ const app = express();
 app.set('trust proxy', 1);
 
 app.use(helmet());
+app.use(cookieParser());
 
 /*
  * CORS. When CORS_ORIGINS is set, only those origins are allowed.
@@ -86,6 +99,10 @@ app.use(
   })
 );
 
+/* Note: Auth uses stateless Bearer JWT / API keys (no auth cookies), and
+ * csrfProtection had no token-issuing endpoint — enforcing double-submit CSRF
+ * cookies broke /api/v1/auth/* and /api/v1/checkout/initiate with 403. */
+
 /*
  * Stripe webhook endpoint.
  *
@@ -94,6 +111,13 @@ app.use(
  */
 app.post(
   '/api/v1/payments/webhooks/stripe',
+  express.raw({ type: 'application/json', limit: '256kb' }),
+  handleStripeWebhook
+);
+
+/* Legacy Stripe webhook path preserved (e.g. /webhook/stripe/xpay_live_vivachurch) */
+app.post(
+  '/webhook/stripe/:alias',
   express.raw({ type: 'application/json', limit: '256kb' }),
   handleStripeWebhook
 );
@@ -110,7 +134,8 @@ app.use((req, res, next) => {
   res.on('finish', () => {
     logger.info('http_request', {
       method: req.method,
-      path: req.originalUrl,
+      // Log matched templates only. Query strings and dynamic URL segments can contain secrets.
+      path: typeof req.route?.path === 'string' ? req.route.path : 'unmatched',
       status: res.statusCode,
       durationMs: Date.now() - startedAt
     });
@@ -146,6 +171,22 @@ if (settlementCronEnabled) {
   logger.info('cron_settlement_disabled', {
     hint: 'Settlements released manually (XPAYMENTS_SETTLEMENT_CRON_ENABLED != true).'
   });
+}
+
+const observerReconcileEnabled =
+  String(process.env.STRIPE_OBSERVER_RECONCILIATION_ENABLED ?? 'true')
+    .trim()
+    .toLowerCase() === 'true';
+
+if (observerReconcileEnabled && env.nodeEnv !== 'test' && (process.env.STRIPE_SECRET_KEY ?? '').trim().length > 0) {
+  cron.schedule('*/5 * * * *', () => {
+    reconcileStripeObserverPayments({ lookbackHours: 24 }).catch(error =>
+      logger.error('cron_observer_reconcile_failed', {
+        error: error instanceof Error ? error.message : String(error)
+      })
+    );
+  });
+  logger.info('cron_observer_reconcile_enabled', { schedule: '*/5 * * * *' });
 }
 
 /*
@@ -188,8 +229,10 @@ app.get('/api/health', async (req, res) => {
 |--------------------------------------------------------------------------
 */
 
+app.use('/api/v1/marketplace', checkoutRateLimiter, marketplaceRoutes);
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/checkout', checkoutRateLimiter, checkoutRoutes);
+app.use('/api/v1/payment-links', checkoutRateLimiter, publicPaymentLinkRoutes);
 app.use('/api/v1/payments', paymentsRateLimiter, paymentRoutes);
 
 /*
@@ -236,6 +279,18 @@ api.use('/payout-statements', payoutStatementRoutes);
 api.use('/payout-requests', payoutRequestsRoutes);
 api.use('/risk', riskRoutes);
 api.use('/treasury', treasuryRoutes);
+api.use('/commercial', commercialRoutes);
+api.get('/observer/live-summary', async (req: any, res) => {
+  try {
+    const data = await getMerchantObserverAnalyticalSummary(req.merchantId);
+    return res.json({ success: true, data });
+  } catch {
+    return res.status(500).json({ success: false, error: { code: 'OBSERVER_SUMMARY_ERROR' } });
+  }
+});
+api.use('/observer', observerRoutes);
+api.use('/admin/observer', observerAdminRoutes);
+api.use('/admin/commercial', adminCommercialRoutes);
 
 api.use('/', commerceRoutes);
 api.use('/', developerRoutes);
@@ -243,6 +298,17 @@ api.use('/', storeControlRoutes);
 api.use('/', adminRoutes);
 
 app.use('/api/v1', api);
+
+/*--------------------------------------------------------------
+| EXEC-001 CONTROL PLANE & COMMERCIAL
+|--------------------------------------------------------------|
+| Control plane: provider accounts, observer requests, routing studio,
+| fee policies, license scopes, payment attempts, platform billing,
+| risk cases, merchant communications.
+| Commercial: merchant-scoped licenses/billing + admin-scoped grants.
+--------------------------------------------------------------*/
+app.use('/api/v1/control-plane', controlPlaneRoutes);
+app.use('/api/v1/commercial-exec001', commercialExec001Routes);
 
 /*
 |--------------------------------------------------------------------------
@@ -280,3 +346,5 @@ async function shutdown(signal: string) {
 
 process.on('SIGTERM', () => void shutdown('SIGTERM'));
 process.on('SIGINT', () => void shutdown('SIGINT'));
+
+export default app;

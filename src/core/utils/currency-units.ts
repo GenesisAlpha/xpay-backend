@@ -7,6 +7,10 @@ export function isZeroDecimalCurrency(currency: string): boolean {
   return ZERO_DECIMAL_CURRENCIES.has(String(currency ?? '').trim().toUpperCase());
 }
 
+export function currencyMinorUnitFactor(currency: string): number {
+  return isZeroDecimalCurrency(currency) ? 1 : 100;
+}
+
 export function minorToMajor(amountMinor: number, currency: string): number {
   const n = Number(amountMinor);
   if (!Number.isFinite(n)) return 0;

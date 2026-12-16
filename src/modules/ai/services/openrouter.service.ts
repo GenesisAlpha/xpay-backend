@@ -7,18 +7,9 @@ export interface XpIAMessage {
   content: string;
 }
 
-export interface XpIAContext {
-  page?: string;
-  storeId?: string | null;
-  storeCode?: string | null;
-  merchantAuthenticated?: boolean;
-}
-
 export interface XpIAChatInput {
   messages: XpIAMessage[];
-  locale?: string;
-  context?: XpIAContext;
-  userIdentifier?: string;
+  language?: string;
 }
 
 interface OpenRouterUsage {
@@ -38,29 +29,16 @@ interface OpenRouterChoice {
     refusal?: string | null;
   };
 
-  error?: {
-    code?: number | string;
-    message?: string;
-  };
+  error?: { code?: number | string };
 }
 
 interface OpenRouterResponse {
   id?: string;
   model?: string;
-  provider?: string;
   choices?: OpenRouterChoice[];
   usage?: OpenRouterUsage;
 
-  error?: {
-    code?: number | string;
-    message?: string;
-    metadata?: {
-      raw?: string;
-      provider_name?: string;
-      is_byok?: boolean;
-      [key: string]: unknown;
-    };
-  };
+  error?: { code?: number | string };
 }
 
 export interface XpIAChatResult {
@@ -111,34 +89,11 @@ const getModels = (): string[] => {
   );
 };
 
-const buildSessionContext = (
-  locale?: string,
-  context?: XpIAContext
-): string =>
-  [
-    '',
-    '',
-    'CONTEXTO AUTORIZADO DA SESSÃO',
-    `Idioma solicitado: ${locale || 'detetar automaticamente'}`,
-    `Página atual: ${context?.page || 'não informada'}`,
-    `Store ID: ${context?.storeId || 'não informado'}`,
-    `Store Code: ${context?.storeCode || 'não informado'}`,
-    `Merchant autenticado: ${
-      context?.merchantAuthenticated ? 'sim' : 'não'
-    }`,
-    '',
-    'Utilize este contexto apenas quando for relevante.',
-    'Não invente dados que não tenham sido informados.'
-  ].join('\n');
-
-const buildSystemPrompt = (
-  locale?: string,
-  context?: XpIAContext
-): string =>
-  `${XPIA_SYSTEM_PROMPT}${buildSessionContext(
-    locale,
-    context
-  )}`;
+export function getXpIAStatus() {
+  const enabled = process.env.XPIA_ENABLED?.trim().toLowerCase() === 'true';
+  const configured = Boolean(process.env.OPENROUTER_API_KEY?.trim() && getModels().length);
+  return { enabled, configured, available: enabled && configured };
+}
 
 const parseResponse = (
   rawText: string,
@@ -153,26 +108,11 @@ const parseResponse = (
   try {
     return JSON.parse(rawText) as OpenRouterResponse;
   } catch {
-    console.error(
-      '[OPENROUTER_INVALID_JSON]',
-      rawText.slice(0, 2000)
-    );
-
     throw new Error(
       `OpenRouter devolveu resposta inválida. HTTP ${status}.`
     );
   }
 };
-
-const providerMessage = (
-  data: OpenRouterResponse,
-  status: number
-): string =>
-  data.error?.metadata?.raw ||
-  data.error?.message ||
-  data.choices?.[0]?.error?.message ||
-  data.choices?.[0]?.message?.refusal ||
-  `OpenRouter respondeu HTTP ${status}.`;
 
 const isRetryable = (
   status: number,
@@ -233,10 +173,9 @@ export const sendXpIAChat = async (
   const requestMessages = [
     {
       role: 'system' as const,
-      content: buildSystemPrompt(
-        input.locale,
-        input.context
-      )
+      content: input.language
+        ? `${XPIA_SYSTEM_PROMPT}\n\nIdioma solicitado: ${input.language}`
+        : XPIA_SYSTEM_PROMPT
     },
     ...input.messages
   ];
@@ -252,17 +191,13 @@ export const sendXpIAChat = async (
     }, timeoutMs);
 
     try {
-      const requestBody: Record<string, unknown> = {
+      const requestBody = {
         model,
         messages: requestMessages,
         temperature,
         max_tokens: maxTokens,
         stream: false
       };
-
-      if (input.userIdentifier) {
-        requestBody.user = input.userIdentifier;
-      }
 
       const response = await fetch(
         OPENROUTER_URL,
@@ -295,21 +230,13 @@ export const sendXpIAChat = async (
       );
 
       if (!response.ok || data.error) {
-        lastError = providerMessage(
-          data,
-          response.status
-        );
+        lastError = `OpenRouter respondeu HTTP ${response.status}.`;
 
         console.error(
           '[OPENROUTER_MODEL_ERROR]',
           {
             model,
-            status: response.status,
-            provider:
-              data.error?.metadata?.provider_name ||
-              data.provider ||
-              null,
-            message: lastError
+            status: response.status
           }
         );
 
@@ -317,21 +244,18 @@ export const sendXpIAChat = async (
           continue;
         }
 
-        throw new Error(lastError);
+        break;
       }
 
       const choice = data.choices?.[0];
 
       if (choice?.error) {
-        lastError =
-          choice.error.message ||
-          'O provider recusou a geração.';
+        lastError = 'O provider recusou a geração.';
 
         console.error(
           '[OPENROUTER_CHOICE_ERROR]',
           {
-            model,
-            message: lastError
+            model
           }
         );
 
@@ -342,19 +266,13 @@ export const sendXpIAChat = async (
         choice?.message?.content?.trim();
 
       if (!content) {
-        lastError =
-          choice?.message?.refusal ||
-          'O provider não devolveu conteúdo.';
+        lastError = 'O provider não devolveu conteúdo.';
 
         console.error(
           '[OPENROUTER_EMPTY_CONTENT]',
           {
             model,
-            requestId: data.id || null,
-            finishReason:
-              choice?.finish_reason || null,
-            refusal:
-              choice?.message?.refusal || null
+            finishReason: choice?.finish_reason || null
           }
         );
 

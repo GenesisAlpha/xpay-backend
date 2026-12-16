@@ -3,6 +3,7 @@ import { Response } from 'express';
 import type { Prisma } from '@prisma/client';
 import prisma from '../../../core/prisma';
 import { AuthRequest } from '../../../middleware/auth.middleware';
+import { findCheckoutVault, getCheckoutProvider, isCheckoutMethodSupported, isCheckoutProviderSupported } from '../../routing/services/checkout-routing.service';
 
 const ALL_PAYMENT_METHODS: Array<{ id: string; label: string; category: string }> = [
   { id: 'card', label: 'Cartão (Visa / Mastercard / Amex)', category: 'cards' },
@@ -23,11 +24,17 @@ const buildStoreIntegration = (store: {
   storeCode: string;
   status: string;
   routingRules: unknown;
+  processingMode?: string;
+  observerConfig?: unknown;
 }) => {
   const isActive = store.status === 'active';
+  const processingMode = store.processingMode === 'OBSERVER' ? ('OBSERVER' as const) : ('ORCHESTRATED' as const);
+  const observerCfg = store.observerConfig && typeof store.observerConfig === 'object' && !Array.isArray(store.observerConfig)
+    ? (store.observerConfig as Record<string, unknown>)
+    : {};
   return {
     runtimeGeneration: 'VNEXT' as const,
-    processingMode: 'ORCHESTRATED' as const,
+    processingMode,
     activationState: isActive ? ('ACTIVE' as const) : ('DRAFT' as const),
     effectiveFrom: null,
     legacyCompatibility: true,
@@ -44,9 +51,10 @@ const buildStoreIntegration = (store: {
       accountRef: 'stripe_platform'
     },
     observer: {
-      endpointId: null,
-      syncStatus: 'SYNCED',
-      status: 'ACTIVE'
+      endpointId: observerCfg.endpointId ?? null,
+      syncStatus: observerCfg.syncStatus ?? 'SYNCED',
+      status: processingMode === 'OBSERVER' ? ('OBSERVER' as const) : ('ACTIVE' as const),
+      config: observerCfg
     },
     webhookManagement: 'XPAY' as const
   };
@@ -105,7 +113,7 @@ export const listStoreControlStores = async (req: AuthRequest, res: Response) =>
   const stores = await prisma.store.findMany({
     where: { merchantId },
     orderBy: { createdAt: 'asc' },
-    select: { id: true, storeCode: true, name: true, domain: true, status: true, currency: true, routingRules: true }
+    select: { id: true, storeCode: true, name: true, domain: true, status: true, currency: true, routingRules: true, processingMode: true, observerConfig: true }
   });
 
   return res.json({
@@ -131,7 +139,7 @@ export const getStoreIntegration = async (req: AuthRequest, res: Response) => {
   const storeId = String(req.params.storeId ?? '');
   const store = await prisma.store.findFirst({
     where: { id: storeId, merchantId },
-    select: { id: true, storeCode: true, status: true, routingRules: true }
+    select: { id: true, storeCode: true, status: true, routingRules: true, processingMode: true, observerConfig: true }
   });
 
   if (!store) {
@@ -139,6 +147,54 @@ export const getStoreIntegration = async (req: AuthRequest, res: Response) => {
   }
 
   return res.json({ success: true, data: buildStoreIntegration(store) });
+};
+
+export const previewCheckoutRouting = async (req: AuthRequest, res: Response) => {
+  const merchantId = getMerchantId(req);
+  if (!merchantId) {
+    return res.status(401).json({ success: false, error: { code: 'UNAUTHORIZED', message: 'Não autenticado.' } });
+  }
+
+  const storeId = String(req.params.storeId ?? '');
+  const method = typeof req.query.method === 'string' ? req.query.method.trim().toLowerCase() : '';
+  const validStoreId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(storeId);
+  if (!validStoreId || !/^[a-z][a-z0-9_]{0,31}$/.test(method)) {
+    return res.status(400).json({ success: false, error: { code: 'INVALID_ROUTE_INPUT', message: 'Informe uma Store e um método válidos.' } });
+  }
+
+  const store = await prisma.store.findFirst({
+    where: { id: storeId, merchantId },
+    select: { id: true, merchantId: true, status: true, routingRules: true }
+  });
+  if (!store) {
+    return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Store não encontrada.' } });
+  }
+
+  const provider = getCheckoutProvider(store.routingRules, method);
+  const supportedMethod = isCheckoutMethodSupported(method);
+  const supportedProvider = provider && isCheckoutProviderSupported(provider);
+  const match = store.status === 'active' && supportedMethod && supportedProvider ? await findCheckoutVault(store, provider) : null;
+  const reason = store.status !== 'active'
+    ? 'store_inactive'
+    : !provider
+      ? 'method_not_configured'
+      : !supportedMethod
+        ? 'method_not_supported'
+        : !supportedProvider
+          ? 'provider_not_supported'
+          : match ? 'route_configured' : 'active_vault_missing';
+
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({
+    success: true,
+    data: {
+      method,
+      configuredProvider: provider || null,
+      selectedProvider: match?.vault.provider ?? null,
+      source: match?.source ?? null,
+      reason
+    }
+  });
 };
 
 export const listStorePaymentMethods = async (req: AuthRequest, res: Response) => {

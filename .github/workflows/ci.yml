@@ -10,6 +10,20 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: xpay_test_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d xpay_test_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
 
     steps:
       - name: Checkout
@@ -27,14 +41,43 @@ jobs:
       - name: Generate Prisma client
         run: npx prisma generate
         env:
-          DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci
-          DIRECT_URL: postgresql://ci:ci@127.0.0.1:5432/ci
+          DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/xpay_test_ci
+          DIRECT_URL: postgresql://ci:ci@127.0.0.1:5432/xpay_test_ci
 
       - name: TypeScript build
         run: npm run build
 
       - name: Smoke tests (security gate)
         run: npm test
+
+      - name: Apply migrations to isolated PostgreSQL
+        run: npm run db:migrate:deploy
+        env:
+          DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/xpay_test_ci
+          DIRECT_URL: postgresql://ci:ci@127.0.0.1:5432/xpay_test_ci
+
+      - name: Integration tests in disposable PostgreSQL
+        env:
+          DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/xpay_test_ci
+          DIRECT_URL: postgresql://ci:ci@127.0.0.1:5432/xpay_test_ci
+          XPAY_TEST_DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/xpay_test_ci
+          CHECKOUT_BASE_URL: http://127.0.0.1:3001
+          XPIA_ENABLED: "false"
+          XPAYMENTS_SETTLEMENT_CRON_ENABLED: "false"
+        run: |
+          export JWT_SECRET="$(openssl rand -hex 32)"
+          export ENCRYPTION_MASTER_KEY="$(openssl rand -hex 32)"
+          export XPAYMENTS_PAYMENT_LINKS_ENABLED=true
+          export XPAYMENTS_OBSERVER_DEMO_ENABLED=true
+          report="$(mktemp)"
+          if ! node --import tsx --test --test-concurrency=1 scripts/*.test.ts src/modules/ai/routes/ai.routes.test.ts > "$report" 2>&1; then
+            cat "$report"
+            while IFS= read -r failed; do
+              printf '::error title=Integration test failed::%s\n' "$failed"
+            done < <(awk '/^[[:space:]]*not ok / {sub(/^[[:space:]]*/, ""); print}' "$report")
+            exit 1
+          fi
+          cat "$report"
 
       - name: Docker build
         run: docker build -t xpay-backend:ci .

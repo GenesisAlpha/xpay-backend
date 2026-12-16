@@ -2,6 +2,7 @@ import { Response } from 'express';
 
 import prisma from '../../../core/prisma';
 import { AuthRequest } from '../../../middleware/auth.middleware';
+import { paymentLinkFractionDigits } from '../services/payment-link-policy';
 
 const getMerchantId = (req: AuthRequest): string | null =>
   req.user?.id ? String(req.user.id) : null;
@@ -143,6 +144,7 @@ export const getStores = async (
         status: store.status,
         revenue: Number(store.revenue ?? 0),
         currency: store.currency,
+        paymentLinkFractionDigits: paymentLinkFractionDigits(store.currency),
 
         // Product ainda pertence ao Merchant no schema atual.
         products: 0,
@@ -414,16 +416,6 @@ export const getCustomers = async (
       }
     });
   }
-};
-
-export const getPaymentLinks = async (
-  req: AuthRequest,
-  res: Response
-) => {
-  return res.status(200).json({
-    success: true,
-    data: []
-  });
 };
 
 export const getInvoices = async (
